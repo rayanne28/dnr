@@ -18,7 +18,7 @@ AI INSTRUCTIONS WHEN ADAPTING THIS FILE:
 
 AUTOLOAD IS ENABLED BELOW:
 On first use, click "Save Default + enable autoload" on the Reference tab, or save
-a config in Settings and click "Autoload this config". Future runs restore it.
+a config in Settings and click Autoload > "Use selected". Future runs restore it.
 AutoLoad = true loads the selected config; it does NOT create a config, select one,
 or save every change automatically. No saved selection on first run is normal.
 The example never silently overwrites your saved configs.
@@ -306,6 +306,8 @@ end)
 -- IMPORTANT: all persisted controls and callbacks above exist before autoload.
 -- Call on ANY created tab: Tabs.TabICreated:LoadSetting({...}) is supported.
 -- Adds appearance, menu key, configs, autoload selection/clearing and Unload.
+-- Config actions are grouped into small Save/Load/Delete buttons, with a separate
+-- Autoload group containing Use selected/Clear. Actions use the Config name field.
 -- Calling again on the SAME tab returns its manager without duplicating the UI.
 Manager = Tabs.Settings:LoadSetting({
     Folder = "Neptune/Example", -- Relative executor-workspace path; use your own app name.
@@ -379,7 +381,7 @@ Library.setAccent("Purple")            -> apply a built-in accent
 Library.setLogo(urlOrAssetId)           -> returns success boolean
 Library.setStatus("Ready")
 Library.setStatusDot(Library.theme.good)
-Library.notify("Title", "Message")
+Library.notify("Title", "Message")      -> smooth slide/fade in and out
 Library.connect(signal, callback)      -> returns tracked RBXScriptConnection
 Library.onUnload(function() end)        -> register cleanup callback
 Library.save(function() end)            -> setting-change hook, NOT a file save

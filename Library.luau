@@ -913,9 +913,11 @@ return (function()
 
         local t37 = {
             Size = UDim2.new(1, 0, 0, 0),
+            Position = UDim2.fromOffset(24, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = theme.card,
-            BackgroundTransparency = 1,
+            BackgroundTransparency = 0,
+            GroupTransparency = 1,
             Parent = parent12,
         }
 
@@ -923,13 +925,15 @@ return (function()
         local t38 = table.pack(Library.stroke(theme.line, 0.15))
         local t39 = { v6, table.unpack(t38, 1, t38.n) }
 
-        local parent13 = new("Frame", t37, t39)
+        -- Fade the entire toast together, including its text, border and accent.
+        -- Animate inside the layout slot so stacking does not fight the slide.
+        local parent13 = new("CanvasGroup", t37, t39)
 
-        local v13 = new("Frame", {
+        new("Frame", {
             Size = UDim2.new(0, 3, 1, -8),
             Position = UDim2.new(0, 0, 0, 4),
             BackgroundColor3 = theme.accent,
-            BackgroundTransparency = 1,
+            BackgroundTransparency = 0,
             Parent = parent13,
         }, { Library.corner(3) })
 
@@ -964,15 +968,23 @@ return (function()
         local t42 = { v14, v15, v16, table.unpack(t41, 1, t41.n) }
 
         new("Frame", t40, t42)
-        Library.tween(parent13, 0.18, { BackgroundTransparency = 0 })
-        Library.tween(v13, 0.18, { BackgroundTransparency = 0 })
+        TweenService
+            :Create(parent13, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+                Position = UDim2.fromOffset(0, 0),
+                GroupTransparency = 0,
+            })
+            :Play()
 
         task.delay(3.8, function()
             if not parent12.Parent then
                 return
             end
-            Library.tween(parent13, 0.22, { BackgroundTransparency = 1 })
-            Library.tween(v13, 0.22, { BackgroundTransparency = 1 })
+            TweenService
+                :Create(parent13, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                    Position = UDim2.fromOffset(16, 0),
+                    GroupTransparency = 1,
+                })
+                :Play()
             task.wait(0.22)
             parent12:Destroy()
         end)
@@ -2954,21 +2966,49 @@ return (function()
             Library.notify(if Ok then "Config" else "Config error", Message)
             UpdateStatus()
         end
-        for _, Item in ipairs({
-            { "Save config", "Save", Manager.Save },
-            { "Load config", "Load", Manager.Load },
-            { "Delete config", "Delete", Manager.Delete },
-            { "Autoload this config", "Set", Manager.SetAutoload },
-            { "Clear autoload", "Clear", Manager.ClearAutoload },
-        }) do
-            self:Button({
-                Name = Item[1],
-                ButtonText = Item[2],
-                Callback = function()
-                    Action(Item[3])
-                end,
-            })
+        -- Compact groups are local to settings; ordinary Tab:Button keeps its layout.
+        local function ActionGroup(Label, Items)
+            local _, Holder, SearchRow = self:_row(Label, nil, 228)
+            for Index, Item in ipairs(Items) do
+                local Method = Item[2]
+                SearchRow.q ..= " " .. Item[1]:lower()
+                local Button = new("TextButton", {
+                    Name = Item[1]:gsub(" ", "") .. "ConfigAction",
+                    Size = UDim2.new(1 / #Items, -6 * (#Items - 1) / #Items, 1, 0),
+                    Position = UDim2.new((Index - 1) / #Items, 6 * (Index - 1) / #Items, 0, 0),
+                    BackgroundColor3 = theme.fill,
+                    AutoButtonColor = false,
+                    Text = Item[1],
+                    Font = fonts.mid,
+                    TextSize = 11,
+                    TextColor3 = theme.text,
+                    ZIndex = 3,
+                    Parent = Holder,
+                }, { Library.corner(5) })
+                Library.themedBy(function()
+                    Button.BackgroundColor3 = theme.fill
+                    Button.TextColor3 = theme.text
+                end)
+                Button.MouseEnter:Connect(function()
+                    Library.tween(Button, 0.1, { BackgroundColor3 = theme.lift })
+                end)
+                Button.MouseLeave:Connect(function()
+                    Library.tween(Button, 0.1, { BackgroundColor3 = theme.fill })
+                end)
+                Button.Activated:Connect(function()
+                    Action(Method)
+                end)
+            end
         end
+        ActionGroup("Config actions", {
+            { "Save", Manager.Save },
+            { "Load", Manager.Load },
+            { "Delete", Manager.Delete },
+        })
+        ActionGroup("Autoload", {
+            { "Use selected", Manager.SetAutoload },
+            { "Clear", Manager.ClearAutoload },
+        })
         self:Section("Library")
         self:Button({ Name = "Unload", ButtonText = "Unload", Callback = Library.destroy })
         UpdateStatus()

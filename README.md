@@ -36,9 +36,9 @@ local Manager = Tabs.Settings:LoadSetting({
 })
 ```
 
-The settings page includes a menu-key picker, keybind-list visibility, accent selection, config name input, saved-config dropdown, Save/Load/Delete buttons, autoload selection/clearing, and Unload.
+The settings page includes a menu-key picker, keybind-list visibility, accent selection, config name input, saved-config dropdown, and Unload. Config buttons are grouped into two compact rows: **Config actions: Save / Load / Delete** and **Autoload: Use selected / Clear**. Actions use the Config name field; choosing a saved config fills that field.
 
-To enable autoload, **save a named config**, then click **Autoload this config**. That config loads on future runs when `LoadSetting()` is called. Saving a config alone does not enable autoload. Configs are saved explicitly, not automatically rewritten after every control change.
+To enable autoload, **save a named config**, then click **Use selected** in the Autoload row. That config loads on future runs when `LoadSetting()` is called. Saving a config alone does not enable autoload. Configs are saved explicitly, not automatically rewritten after every control change.
 
 | Method | Result |
 | --- | --- |
@@ -108,7 +108,7 @@ Library functions use dot syntax; tab and returned control/manager methods use c
 | `Library.setKeybindListVisible(boolean)` | Shows/hides the shortcut panel. |
 | `Library.setAccent(name)` | Applies a built-in accent. |
 | `Library.setLogo(urlOrAssetId)` | Changes header and floating logo. Returns success boolean. |
-| `Library.notify(title, message)` | Displays a toast with a fixed duration. |
+| `Library.notify(title, message)` | Displays a toast with a smooth slide/fade entrance and exit, with a fixed duration. |
 | `Library.setStatus(text)` / `setStatusDot(color?)` | Updates the sidebar footer. |
 | `Library.connect(signal, callback)` | Tracks an extra listener for cleanup. |
 | `Library.onUnload(callback)` | Registers cleanup code. |
