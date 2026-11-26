@@ -44,7 +44,7 @@ Library.init({
 })
 
 -- Accents: White, Red, Blue, Purple, Gold, Cyan, BloxFruits, Haki.
--- Icons: star, target, bars, swords, up, pin, eye.
+-- Icons: star, target, bars, swords, up, pin, eye, lock.
 -- page(name, subtitle?, icon?) returns a tab. The first tab opens automatically.
 local Tabs = {}
 Library.group("Examples") -- Groups tabs created after this call in the sidebar.
@@ -230,6 +230,57 @@ Tabs.Choices:Button({
         Controls.Dynamic.Refresh()
     end,
 })
+
+-- UI LOCKS: presentation and interaction only; no key system or premium checks.
+-- Tabs, sections and table control handles expose :Lock(message?), :Unlock(),
+-- :IsLocked(). Library.lock/unlock/isLocked also accept the actual TextBox or
+-- TextButton returned by Input/Button. A parent lock applies to its children.
+-- Lock state is never saved/loaded. Programmatic Set/config callbacks still run;
+-- a UI lock does not stop an already-running action or protect delivered code.
+local LockedSection = Tabs.Choices:Section("Locked section demo")
+Controls.LockedDemo = Tabs.Choices:Toggle({
+    Name = "Locked shortcut",
+    Flag = "LockedDemo",
+    Keybind = "F8",
+    Save = false,
+    Callback = function(Value)
+        print("Unlocked demo:", Value)
+    end,
+})
+LockedSection:Lock("Unlock the demo section from the Reference tab.")
+
+Tabs.Reference:Section("UI locking")
+Tabs.Reference:Toggle({
+    Name = "Unlock demo section",
+    Flag = "UnlockSectionDemo",
+    Save = false,
+    Callback = function(Value)
+        if Value then
+            LockedSection:Unlock()
+        else
+            LockedSection:Lock("Unlock the demo section from the Reference tab.")
+        end
+    end,
+})
+Controls.LockedButton = Tabs.Reference:Button({
+    Name = "Individually locked button",
+    ButtonText = "Run",
+    Locked = true,
+    LockMessage = "This button demonstrates a UI lock.",
+    Callback = function()
+        Library.notify("Demo", "The button is unlocked.")
+    end,
+})
+-- More examples, intentionally not executed:
+-- Tabs.Choices:Lock("This tab is unavailable.")
+-- Tabs.Choices:Unlock()
+-- Controls.Enabled:Lock("Unavailable right now.")
+-- Controls.Enabled:Unlock()
+-- Library.lock(Controls.Textbox, "Read-only while locked.")
+-- Library.unlock(Controls.Textbox)
+-- Library.unlock(Controls.LockedButton)
+-- print(Library.isLocked(Controls.LockedButton), LockedSection:IsLocked())
+-- Locked/LockMessage creation options work on Toggle/Slider/Dropdown/Input/Button.
 
 Tabs.Reference:Section("Information and helpers")
 

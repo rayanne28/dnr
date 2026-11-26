@@ -97,10 +97,17 @@ return (function()
 
     local Library = { themed = {}, controls = {} }
 
+    local BindLockTarget
     local function Register(flag, control, options)
         control.Flag = flag
         control.Save = not options or options.Save ~= false
         Library.controls[flag] = control
+        if control.Row then
+            BindLockTarget(control, control.Row)
+            if options and options.Locked then
+                Library.lock(control, options.LockMessage)
+            end
+        end
         return control
     end
 
@@ -228,6 +235,12 @@ return (function()
             local t7 = { v3, table.unpack(t6, 1, t6.n) }
 
             new("Frame", t5, t7)
+        end
+
+        if s == "lock" then
+            fn4(4, 1, 6, 8)
+            fn3(2, 6, 10, 8, 0, 2)
+            return parent2
         end
 
         if s == "star" then
@@ -1059,6 +1072,141 @@ return (function()
         t39 = t40
     end
 
+    -- UI locks only: never saved in configs and never used as an entitlement check.
+    local LockTargets = {}
+    local LockStates = {}
+
+    local function LockedState(State)
+        while State do
+            if State.Locked then
+                return State
+            end
+            State = State.Parent
+        end
+        return nil
+    end
+
+    function Library.isLocked(Target)
+        return LockedState(LockTargets[Target]) ~= nil
+    end
+
+    local function LockNotice(Target)
+        local State = LockedState(LockTargets[Target])
+        if State then
+            Library.notify("Locked", State.Message)
+            return true
+        end
+        return false
+    end
+
+    local function RefreshLocks()
+        SetIdentity()
+        for _, State in ipairs(LockStates) do
+            local Locked = LockedState(State)
+            if Locked and not State.Overlay then
+                State.Overlay = new("TextButton", {
+                    Name = "NeptuneLockOverlay",
+                    Size = UDim2.fromScale(1, 1),
+                    BackgroundColor3 = theme.card,
+                    BackgroundTransparency = 0.12,
+                    BorderSizePixel = 0,
+                    AutoButtonColor = false,
+                    Text = "",
+                    ZIndex = 100,
+                    Parent = State.Frame,
+                }, { Library.corner(6) })
+                State.Icon = Library.icon(State.Overlay, "lock", theme.dim, UDim2.new(0, 12, 0.5, -7))
+                State.Label = Library.text({
+                    Size = UDim2.new(1, -46, 1, 0),
+                    Position = UDim2.fromOffset(34, 0),
+                    Font = fonts.mid,
+                    TextSize = 11,
+                    TextColor3 = theme.dim,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Text = "",
+                    Parent = State.Overlay,
+                })
+                State.Overlay.Activated:Connect(function()
+                    LockNotice(State.Target)
+                end)
+            end
+            if State.Overlay then
+                State.Overlay.Visible = Locked ~= nil
+                State.Overlay.BackgroundColor3 = theme.card
+                State.Label.TextColor3 = theme.dim
+                State.Label.Text = if State.Title
+                    then State.Title .. " · Locked"
+                    else "Locked · " .. (Locked and Locked.Message or "")
+                Library.paintIcon(State.Icon, theme.dim)
+            end
+            if Locked and State.Row and State.Row.extra then
+                State.Row.extraOpen = false
+                State.Row.extra.Visible = false
+            end
+            if State.Textbox then
+                State.Textbox.TextEditable = if Locked then false else State.TextEditable
+                if Locked and State.Textbox:IsFocused() then
+                    State.Textbox:ReleaseFocus()
+                end
+            end
+        end
+        local Binding = Library.binding
+        if Binding and Binding.Target and Library.isLocked(Binding.Target) then
+            Library.binding = nil
+            Library.refresh()
+        end
+    end
+
+    BindLockTarget = function(Target, Source)
+        local State = assert(LockTargets[Source], "Unknown Neptune lock target")
+        LockTargets[Target] = State
+        if type(Target) == "table" then
+            function Target:Lock(Message)
+                Library.lock(self, Message)
+                return self
+            end
+            function Target:Unlock()
+                Library.unlock(self)
+                return self
+            end
+            function Target:IsLocked()
+                return Library.isLocked(self)
+            end
+        end
+        return State
+    end
+
+    local function AddLockTarget(Target, Frame, ParentTarget, Title)
+        local State = {
+            Target = Target,
+            Frame = Frame,
+            Parent = LockTargets[ParentTarget],
+            Title = Title,
+            Locked = false,
+            Message = "This feature is currently unavailable.",
+        }
+        LockTargets[Target] = State
+        table.insert(LockStates, State)
+        BindLockTarget(Target, Target)
+        RefreshLocks()
+        return State
+    end
+
+    function Library.lock(Target, Message)
+        local State = assert(LockTargets[Target], "Expected a Neptune tab, section or control")
+        State.Message = tostring(Message or "This feature is currently unavailable.")
+        State.Locked = true
+        RefreshLocks()
+    end
+
+    function Library.unlock(Target)
+        local State = assert(LockTargets[Target], "Expected a Neptune tab, section or control")
+        State.Locked = false
+        RefreshLocks()
+    end
+
+    Library.themedBy(RefreshLocks)
+
     function Library.page(v6, subtitle, s2)
         lorder += 1
         local t40 = new("TextButton", {
@@ -1114,6 +1262,7 @@ return (function()
         }, Page)
         pages[#pages + 1] = obj4
         t37[obj4] = { btn = t40, lbl = lbl, ico = ico }
+        AddLockTarget(obj4, t40, nil, v6)
 
         t40.MouseEnter:Connect(function()
             if t38 == obj4 then
@@ -1212,6 +1361,9 @@ return (function()
     obj3:GetPropertyChangedSignal("Text"):Connect(Library.filter)
 
     function Library.select(t40)
+        if LockNotice(t40) then
+            return
+        end
         t38 = t40
 
         for k, t41 in pairs(t37) do
@@ -1306,6 +1458,7 @@ return (function()
         local card = { inst = v15, rows = {}, n = 0, title = s2:lower() }
         self.cards[#self.cards + 1] = card
         self.card = card
+        AddLockTarget(card, parent12, self, s2)
         return card
     end
 
@@ -1374,6 +1527,8 @@ return (function()
         })
         local t41 = { inst = t40, q = (text .. " " .. (s2 or "")):lower(), card = card }
         card.rows[#card.rows + 1] = t41
+        local State = AddLockTarget(t40, t40, card)
+        State.Row = t41
         return t40, v6, t41
     end
 
@@ -1586,14 +1741,14 @@ return (function()
             return
         end
         for Flag, Key in pairs(Config.Keybinds) do
-            if Name == Key and Library.toggles[Flag] then
+            if Name == Key and Library.toggles[Flag] and not Library.isLocked(Library.toggles[Flag]) then
                 Library.toggles[Flag]:Set(not Config[Flag])
             end
         end
     end))
 
     function Page:MenuKeybind(label)
-        local _, Holder = self:_row(label or "Menu keybind", "Click the key to change it", 100)
+        local Row, Holder = self:_row(label or "Menu keybind", "Click the key to change it", 100)
         local Button = new("TextButton", {
             Size = UDim2.fromScale(1, 1),
             BackgroundColor3 = theme.lift,
@@ -1610,11 +1765,14 @@ return (function()
                 else DisplayKey(Settings.menuKeybind)
         end)
         Button.Activated:Connect(function()
-            Library.binding = { menu = true }
+            if LockNotice(Row) then
+                return
+            end
+            Library.binding = { menu = true, Target = Row }
             Library.refresh()
         end)
         Library.refresh()
-        return {
+        local Control = {
             Set = function(_, Key)
                 Library.setMenuKeybind(Key)
             end,
@@ -1623,6 +1781,8 @@ return (function()
             end,
             Button = Button,
         }
+        BindLockTarget(Control, Row)
+        return Control
     end
 
     function Page:Toggle(label, flag, description, callback, showKeybind)
@@ -1661,7 +1821,7 @@ return (function()
             ZIndex = 6,
             Parent = Switch,
         }, { Library.corner(7) })
-        local Control = { label = label, Flag = flag, Kind = "Toggle", Callback = callback }
+        local Control = { label = label, Flag = flag, Kind = "Toggle", Callback = callback, Row = Row }
         local function Render()
             local Enabled = Config[flag]
             Control.Value = Enabled
@@ -1687,6 +1847,9 @@ return (function()
             Library.setKeybind(flag, Key)
         end
         local function Click()
+            if LockNotice(Row) then
+                return
+            end
             Control:Set(not Config[flag])
         end
         Switch.Activated:Connect(Click)
@@ -1717,7 +1880,10 @@ return (function()
                     else DisplayKey(Config.Keybinds[flag])
             end)
             KeyButton.Activated:Connect(function()
-                Library.binding = { flag = flag }
+                if LockNotice(Row) then
+                    return
+                end
+                Library.binding = { flag = flag, Target = Row }
                 Library.refresh()
             end)
             Control.KeyButton = KeyButton
@@ -1828,6 +1994,9 @@ return (function()
         end
 
         local function fn6(x)
+            if Library.isLocked(v13) then
+                return
+            end
             local num = tonumber(
                 string.format(
                     "%." .. n6 .. "f",
@@ -1910,6 +2079,9 @@ return (function()
         end)
 
         t44.InputBegan:Connect(function(t45)
+            if LockNotice(v13) then
+                return
+            end
             if t45.UserInputType ~= Enum.UserInputType.MouseButton1 then
                 if t45.UserInputType ~= Enum.UserInputType.Touch then
                     return
@@ -1981,6 +2153,7 @@ return (function()
         end))
         return Register(flag3, {
             Kind = "Slider",
+            Row = v13,
             Callback = cb,
             Get = function()
                 return Config[flag3]
@@ -2277,6 +2450,9 @@ return (function()
                 n6 = 30711371
 
                 mb1click:Connect(function()
+                    if LockNotice(v16) then
+                        return
+                    end
                     if flag3 then
                         local vals = Config[v13]
                         local v24
@@ -2323,6 +2499,9 @@ return (function()
         end)
 
         parent13.MouseButton1Click:Connect(function()
+            if LockNotice(v16) then
+                return
+            end
             t41.extraOpen = not t41.extraOpen
             t49.Visible = t41.extraOpen
             if t41.extraOpen then
@@ -2341,6 +2520,7 @@ return (function()
         end
         return Register(v13, {
             Kind = "Dropdown",
+            Row = v16,
             Multi = flag3,
             Callback = v15,
             Refresh = Refresh,
@@ -2386,6 +2566,10 @@ return (function()
         local v15 = Library.stroke(theme.line, 0.4)
         local t41 = table.pack(Library.pad(9, 9, 0, 0))
         local Textbox = new("TextBox", t40, { v14, v15, table.unpack(t41, 1, t41.n) })
+        local LockState = BindLockTarget(Textbox, v13)
+        LockState.Textbox = Textbox
+        LockState.TextEditable = Textbox.TextEditable
+        RefreshLocks()
         if Options then
             local Flag = Options.Flag or Options.Name or Options.Text or "Input"
             Textbox.Text = tostring(Options.Default or "")
@@ -2394,6 +2578,7 @@ return (function()
             local LastText = Textbox.Text
             Register(Flag, {
                 Kind = "Input",
+                Row = v13,
                 Callback = Options.Callback,
                 Get = function()
                     return Textbox.Text
@@ -2414,6 +2599,12 @@ return (function()
                 if Updating or Textbox.Text == LastText then
                     return
                 end
+                if Library.isLocked(Textbox) then
+                    Updating = true
+                    Textbox.Text = LastText
+                    Updating = false
+                    return
+                end
                 LastText = Textbox.Text
                 Config[Flag] = Textbox.Text
                 SaveCallback()
@@ -2431,8 +2622,9 @@ return (function()
     end
 
     function Page:Button(v6, v13, s2, fn5)
+        local Options
         if type(v6) == "table" then
-            local Options = v6
+            Options = v6
             v6, v13, s2, fn5 =
                 Options.Name or Options.Text or "Button",
                 Options.Description,
@@ -2467,6 +2659,9 @@ return (function()
         end)
 
         t40.MouseButton1Click:Connect(function()
+            if LockNotice(v14) then
+                return
+            end
             task.spawn(function()
                 local ok, res = pcall(fn5)
                 if ok then
@@ -2475,6 +2670,11 @@ return (function()
                 Library.notify("Error", tostring(res))
             end)
         end)
+        BindLockTarget(t40, v14)
+        if Options and Options.Locked then
+            Library.lock(t40, Options.LockMessage)
+        end
+        return t40
     end
 
     function Page:Info(s2)
@@ -2996,6 +3196,9 @@ return (function()
                     Library.tween(Button, 0.1, { BackgroundColor3 = theme.fill })
                 end)
                 Button.Activated:Connect(function()
+                    if LockNotice(SearchRow.inst) then
+                        return
+                    end
                     Action(Method)
                 end)
             end
@@ -3062,6 +3265,8 @@ return (function()
         end
         table.clear(UnloadCallbacks)
         table.clear(Library.themed)
+        table.clear(LockTargets)
+        table.clear(LockStates)
         obj:Destroy()
         if Environment.NeptuneUI == Library then
             Environment.NeptuneUI = nil

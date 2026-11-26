@@ -69,7 +69,7 @@ Use unique, stable `Flag` strings for settings you want to restore across script
 | `Tab:Slider(options)` | `Name`, `Flag`, `Description`, `Default`, `Min`, `Max`, `Step`, `Suffix`, `Save`, `Callback`. Returns `Get()`, `Set(value, silent?)`. Defaults: Min=0, Max=100, Step=1. |
 | `Tab:Dropdown(options)` | `Name`, `Flag`, `Description`, `Values`, `Default`, `Multi`, `Save`, `Callback`. Returns `Get()`, `Set(value, silent?)`, `Refresh()`. |
 | `Tab:Input(options)` | `Name`, `Flag`, `Description`, `Default`, `Placeholder`, `Finished`, `Save`, `Callback`. Returns the Roblox TextBox. |
-| `Tab:Button(options)` | `Name`, `Description`, `ButtonText`, `Callback` (or `Func`). |
+| `Tab:Button(options)` | `Name`, `Description`, `ButtonText`, `Callback` (or `Func`). Returns the Roblox TextButton. |
 | `Tab:Info(text)` | Wrapped RichText label. Returned handle supports `Set(text)` and exposes `Label`. |
 | `Tab:Tiles(names)` | Two-column grid; returns TextLabels keyed by the supplied unique names. |
 | `Tab:MenuKeybind(label?)` | Menu-key picker. Returns `Get()`, `Set(key)`, and its `Button`. |
@@ -80,6 +80,39 @@ Use unique, stable `Flag` strings for settings you want to restore across script
 Dropdown defaults are **stored values**, not numeric indexes. Multi dropdowns use ordered arrays such as `{ "One", "Two" }`. `Values` may be an array, a function returning an array, or an array of `{ label = "Displayed", value = "stored" }` records. The collapsed text displays the stored value. `Dropdown.Refresh()` rebuilds an open list or updates the collapsed text.
 
 Sliders require `Max > Min` and `Step > 0`; display precision is capped at two decimal places. Inputs with `Finished = true` call back on focus loss; otherwise they call back as text changes. TextBox defaults and config persistence are automatic. Information-label searches index their initial text; changing displayed text with `Set` does not reindex it.
+
+## UI locking
+
+Lock tabs, sections, or individual controls with a rounded, dimmed overlay and lock icon. Clicking a locked item displays your message. This is a reusable UI interaction system; it contains no premium verification or game-specific logic.
+
+```lua
+local Section = Tabs.Main:Section("Extra controls")
+local Feature = Tabs.Main:Toggle({
+    Name = "Example feature",
+    Flag = "ExampleFeature",
+    Keybind = "K",
+    Locked = true,
+    LockMessage = "This control is currently unavailable.",
+})
+
+Feature:Unlock()
+Section:Lock("This section is currently unavailable.")
+Section:Unlock()
+Tabs.Main:Lock("This tab is currently unavailable.")
+Tabs.Main:Unlock()
+print(Feature:IsLocked()) -- includes locks inherited from its section/tab
+
+-- Input and Button return Roblox instances; use these helpers for those:
+-- Library.lock(MyTextbox, "Editing is disabled.")
+-- Library.unlock(MyTextbox)
+-- print(Library.isLocked(MyTextbox))
+```
+
+Tabs, sections, toggle/slider/dropdown handles, input persistence handles, and menu-key picker handles expose `:Lock(message?)`, `:Unlock()`, and `:IsLocked()`. `Library.lock(target, message?)`, `Library.unlock(target)`, and `Library.isLocked(target)` also accept these targets and the instances returned by Input/Button. Toggle/Slider/Dropdown/Input/Button accept `Locked` and `LockMessage` creation options.
+
+A tab lock blocks tab selection and its controls; if the tab is already selected, its controls become locked in place. A section lock applies to its existing and future controls. Unlocking a parent preserves any locks set on individual children. Locks close dropdowns, cancel affected key capture, release focused inputs, and block toggle shortcuts. The menu shortcut remains available.
+
+Lock state is never stored in configs. Programmatic setters and config callbacks still work while the UI is locked. Locking does not stop actions already running and is not an authorization or code-protection mechanism. The example includes a locked section, an unlock switch, and an individually locked button.
 
 ## Keybind behavior
 
