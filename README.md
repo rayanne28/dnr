@@ -60,7 +60,7 @@ Use unique, stable `Flag` strings for settings you want to restore across script
 
 ## Controls
 
-`Example.luau` documents and demonstrates every main control and lists the public helpers. All controls accept an options table; the original positional calls remain supported.
+`Example.luau` is a complete runnable reference you can copy into future AI prompts. It demonstrates every main control, dropdown variants, temporary/ignored flags, tracked connections, cleanup, and config actions, with a commented API reference. `AutoLoad = true` is explicit. Click **Save Default + enable autoload** on its Reference tab once to create and select a config; future runs restore it. All controls accept an options table; the original positional calls remain supported.
 
 | Method | Options / return |
 | --- | --- |

@@ -1,77 +1,142 @@
+--[[
+NEPTUNE UI - COMPLETE EXAMPLE / REFERENCE FOR FUTURE AI PROMPTS
+
+This runnable example demonstrates every main control and documents the supported
+application API. It only demonstrates UI; callbacks do not modify the game.
+Library functions use DOT syntax. Tab/control/config methods use COLON syntax,
+except Dropdown.Refresh(), which is a function on the returned handle.
+
+AI INSTRUCTIONS WHEN ADAPTING THIS FILE:
+- Use the real Neptune API shown here; do not invent methods or dependencies.
+- Give every saved control a unique, stable Flag. Store by Flag, not layout order.
+- Create ALL controls and callbacks before calling Tab:LoadSetting().
+- Keep AutoLoad = true. Restore callbacks must safely apply the loaded value.
+- Use Save = false or IgnoreFlags for temporary values and their toggle shortcuts.
+- Track custom connections with Library.connect and cleanup with Library.onUnload.
+- Inputs return a Roblox TextBox; other value controls return Get/Set handles.
+- Do not add your own menu input listener: RightShift is built in.
+
+AUTOLOAD IS ENABLED BELOW:
+On first use, click "Save Default + enable autoload" on the Reference tab, or save
+a config in Settings and click "Autoload this config". Future runs restore it.
+AutoLoad = true loads the selected config; it does NOT create a config, select one,
+or save every change automatically. No saved selection on first run is normal.
+The example never silently overwrites your saved configs.
+
+Files: Neptune/Example/Configs/Name.json and Neptune/Example/Autoload.json.
+Storage needs readfile/writefile/isfolder/makefolder; listfiles lists saved names;
+delfile enables config deletion. Without filesystem support the UI still works.
+]]
+
 local Library =
     loadstring(game:HttpGet("https://raw.githubusercontent.com/rayanne28/dnr/main/Library.luau"))()
 
--- init(options): title, subtitle, version, accent, menuKeybind, showKeybinds, logoUrl.
-Library.init({ title = "Neptune", subtitle = "Example", accent = "Cyan", menuKeybind = "RightShift" })
+-- All init options. Omit logoUrl to use the uploaded Neptune PNG automatically.
+-- logoUrl also accepts an HTTPS PNG or rbxassetid:// asset string.
+Library.init({
+    title = "Neptune",
+    subtitle = "Complete example",
+    version = "v1.0",
+    accent = "Cyan",
+    menuKeybind = "RightShift", -- A key name or Enum.KeyCode.RightShift.
+    showKeybinds = true,
+    -- logoUrl = "https://raw.githubusercontent.com/rayanne28/dnr/main/NeptuneHubV2Logo-NoBG.png",
+})
 
--- page(name, subtitle?, icon?) -> Tab. The first tab opens automatically.
+-- Accents: White, Red, Blue, Purple, Gold, Cyan, BloxFruits, Haki.
 -- Icons: star, target, bars, swords, up, pin, eye.
-local Tabs = {
-    Main = Library.page("Main", "Control examples", "star"),
-    Settings = Library.page("Settings", "Appearance and configs", "eye"),
-}
+-- page(name, subtitle?, icon?) returns a tab. The first tab opens automatically.
+local Tabs = {}
+Library.group("Examples") -- Groups tabs created after this call in the sidebar.
+Tabs.Main = Library.page("Main", "Core controls", "star")
+Tabs.Choices = Library.page("Choices", "Dropdown variants", "bars")
+Tabs.Reference = Library.page("Reference", "Helpers and config actions", "pin")
+Library.group("Preferences")
+Tabs.Settings = Library.page("Settings", "Appearance, configs and autoload", "eye")
 
--- Section(title) groups the controls added after it.
-Tabs.Main:Section("Controls")
+-- Declare shared handles before callbacks that use them. LoadSetting is called LAST.
+local Manager
+local Controls = {}
+local State = { Enabled = false, Amount = 25, Changes = 0 }
 
--- Toggle: Name, Flag?, Description?, Default?, Keybind?, Save?, Callback?.
--- Keybind = true shows an empty picker; a key name sets its default.
--- Toggle shortcuts ignore Roblox-handled input; avoid reserved keys such as F7.
-local Toggle = Tabs.Main:Toggle({
+-- SECTION: starts a card for subsequent controls; keep adding controls on the tab.
+Tabs.Main:Section("Toggles and keybinds")
+
+-- TOGGLE options: Name, Flag, Description, Default, Keybind, Save, Callback.
+-- Keybind = "F6": picker with a default key. true: empty picker. false/nil: no picker.
+-- Picker: click then press a key; Escape cancels, Backspace clears.
+-- Assignment never activates the shortcut. Toggle shortcuts skip handled input
+-- and typing; Roblox-reserved keys such as F7 may not activate a toggle.
+-- Menu shortcuts also skip typing, but work even when Roblox handles the input.
+Controls.Enabled = Tabs.Main:Toggle({
     Name = "Enabled",
     Flag = "Enabled",
+    Description = "Demonstration toggle; F6 changes its state.",
     Default = false,
     Keybind = "F6",
+    Save = true, -- Default for value controls; shown explicitly for reference.
     Callback = function(Value)
+        State.Enabled = Value
         print("Enabled:", Value)
     end,
 })
 
--- Slider: Name, Flag?, Default?, Min?, Max?, Step?, Suffix?, Description?, Save?, Callback?.
-local Amount = Tabs.Main:Slider({
+Controls.Unassigned = Tabs.Main:Toggle({
+    Name = "Pick your own key",
+    Flag = "Unassigned",
+    Keybind = true,
+    Default = false,
+    Callback = function(Value)
+        print("Custom shortcut toggle:", Value)
+    end,
+})
+
+Controls.Temporary = Tabs.Main:Toggle({
+    Name = "Temporary toggle",
+    Flag = "Temporary",
+    Description = "Its value and shortcut are excluded from config files.",
+    Default = false,
+    Save = false,
+})
+
+Tabs.Main:Section("Slider and text inputs")
+
+-- SLIDER options: Name, Flag, Description, Default, Min, Max, Step, Suffix, Save, Callback.
+-- Defaults: Min=0, Max=100, Step=1. Require Max > Min and Step > 0.
+-- Fractional steps work; displayed precision is capped at two decimal places.
+Controls.Amount = Tabs.Main:Slider({
     Name = "Amount",
     Flag = "Amount",
+    Description = "A persisted percentage.",
+    Default = 25,
     Min = 0,
     Max = 100,
     Step = 1,
-    Default = 25,
     Suffix = "%",
     Callback = function(Value)
+        State.Amount = Value
         print("Amount:", Value)
     end,
 })
 
--- Dropdown: Name, Flag?, Values, Default?, Multi?, Description?, Save?, Callback?.
--- Values can also be function() return { "One", "Two" } end.
--- Entries may be { label = "Display name", value = "stored value" }.
-local Mode = Tabs.Main:Dropdown({
-    Name = "Mode",
-    Flag = "Mode",
-    Values = { "First", "Second", "Third" },
-    Default = "First",
-    Callback = function(Value)
-        print("Mode:", Value)
-    end,
+Controls.Precision = Tabs.Main:Slider({
+    Name = "Precision",
+    Flag = "Precision",
+    Default = 0.5,
+    Min = 0,
+    Max = 1,
+    Step = 0.05,
+    Suffix = "x",
 })
 
--- Multi dropdowns store an array, not a boolean map.
-Tabs.Main:Dropdown({
-    Name = "Multiple",
-    Flag = "Multiple",
-    Values = { "One", "Two", "Three" },
-    Multi = true,
-    Default = { "One" },
-    Callback = function(Values)
-        print("Selected:", table.concat(Values, ", "))
-    end,
-})
-
--- Input: Name, Flag?, Default?, Placeholder?, Finished?, Description?, Save?, Callback?.
--- Finished = true calls back on focus loss; false calls back while typing.
--- Returns the Roblox TextBox. Defaults and config persistence are automatic.
-local Textbox = Tabs.Main:Input({
+-- INPUT options: Name, Flag, Description, Default, Placeholder, Finished, Save, Callback.
+-- Returns the actual TextBox, NOT a control handle. Set its Text property to edit it.
+-- Finished=true calls back on focus loss; false calls back as the text changes.
+-- Config loads restore the text and dispatch its callback, even with Finished=true.
+Controls.Textbox = Tabs.Main:Input({
     Name = "Text",
     Flag = "Text",
+    Description = "Callback runs when editing finishes.",
     Default = "Hello",
     Placeholder = "Type here...",
     Finished = true,
@@ -80,74 +145,261 @@ local Textbox = Tabs.Main:Input({
     end,
 })
 
--- Button: Name, ButtonText?, Description?, Callback (or Func).
-Tabs.Main:Button({
-    Name = "Notify",
-    Callback = function()
-        Library.notify("Neptune", "Hello!")
+Controls.LiveTextbox = Tabs.Main:Input({
+    Name = "Live text",
+    Flag = "LiveText",
+    Default = "",
+    Placeholder = "Callback while typing...",
+    Finished = false,
+    Callback = function(Value)
+        print("Live text:", Value)
     end,
 })
 
-Tabs.Main:Section("Information")
--- Info(text) supports wrapped RichText; :Set(text) replaces it.
-local Info = Tabs.Main:Info("<b>Neptune UI</b>\nRightShift shows or hides the menu.")
--- Tiles(names) returns TextLabels keyed by each unique name.
-local Tiles = Tabs.Main:Tiles({ "Status", "Version" })
+Controls.IgnoredTextbox = Tabs.Main:Input({
+    Name = "Ignored by manager",
+    Flag = "SessionNote",
+    Description = "Excluded with IgnoreFlags in LoadSetting below.",
+    Default = "Session only",
+    Finished = true,
+})
+
+Tabs.Choices:Section("Dropdowns")
+
+-- DROPDOWN options: Name, Flag, Description, Values, Default, Multi, Save, Callback.
+-- Default and Set use stored VALUES, not numeric positions in the choices list.
+-- Get() returns a value for single-select, or an array for multi-select.
+Controls.Mode = Tabs.Choices:Dropdown({
+    Name = "Mode",
+    Flag = "Mode",
+    Description = "Single selection.",
+    Values = { "First", "Second", "Third" },
+    Default = "First",
+    Multi = false,
+    Callback = function(Value)
+        print("Mode:", Value)
+    end,
+})
+
+Controls.Multiple = Tabs.Choices:Dropdown({
+    Name = "Multiple",
+    Flag = "Multiple",
+    Values = { "One", "Two", "Three" },
+    Default = { "One" }, -- Ordered array; do not use { One = true }.
+    Multi = true,
+    Callback = function(Values)
+        print("Multiple:", table.concat(Values, ", "))
+    end,
+})
+
+-- Records separate the displayed label from the saved value.
+-- The collapsed dropdown text displays the stored value.
+Controls.Labeled = Tabs.Choices:Dropdown({
+    Name = "Labeled values",
+    Flag = "Labeled",
+    Values = {
+        { label = "Low quality", value = "low" },
+        { label = "High quality", value = "high" },
+    },
+    Default = "high",
+    Callback = function(Value)
+        print("Stored quality:", Value)
+    end,
+})
+
+-- A function can supply fresh choices. Call handle.Refresh() after changing data.
+local DynamicChoices = { "Alpha", "Beta" }
+Controls.Dynamic = Tabs.Choices:Dropdown({
+    Name = "Dynamic choices",
+    Flag = "Dynamic",
+    Values = function()
+        return DynamicChoices
+    end,
+    Default = "Alpha",
+})
+
+-- BUTTON options: Name, Description, ButtonText, Callback (alias: Func).
+Tabs.Choices:Button({
+    Name = "Refresh choices",
+    Description = "Adds Gamma once and refreshes the dropdown.",
+    ButtonText = "Refresh",
+    Callback = function()
+        if not table.find(DynamicChoices, "Gamma") then
+            table.insert(DynamicChoices, "Gamma")
+        end
+        Controls.Dynamic.Refresh()
+    end,
+})
+
+Tabs.Reference:Section("Information and helpers")
+
+-- INFO supports wrapped RichText. The handle exposes Set(text) and Label.
+-- Search indexes the original Info text; Set does not rebuild its search index.
+local Info = Tabs.Reference:Info("<b>Neptune UI</b>\nRightShift shows or hides the menu.")
+
+-- TILES returns TextLabels keyed by the supplied unique names.
+local Tiles = Tabs.Reference:Tiles({ "Status", "Version" })
 Tiles.Status.Text = "Ready"
 Tiles.Version.Text = "v1.0"
 
--- LoadSetting(options?) adds appearance, menu key, config save/load/delete, autoload and unload.
--- Call it AFTER creating your controls. AutoLoad defaults to true.
-local Manager = Tabs.Settings:LoadSetting({ Folder = "Neptune/Example", AutoLoad = true })
+Tabs.Reference:Button({
+    Name = "Notification and status",
+    ButtonText = "Show",
+    Callback = function()
+        Library.notify("Neptune", "This is a notification.") -- Fixed toast duration.
+        Library.setStatus("Ready")
+        Library.setStatusDot(Library.theme.good)
+        Info:Set("<b>Updated</b>\nInformation text changed through its handle.")
+    end,
+})
 
--- CONTROL HANDLES (examples; uncomment when needed):
--- Toggle:Set(true)                  -- Set(value, silent?) updates value and visuals.
--- Toggle:Get()                     -- Current value. silent=true skips the callback.
--- Toggle:SetKeybind("K")
--- Amount:Set(50)
--- Mode:Set("Second")
--- Mode.Refresh()                   -- Refresh a dynamic dropdown's choices/display.
--- Textbox.Text = "New text"
--- Info:Set("Updated information")
--- Library.Cfg.Enabled              -- Stored flag value; flags default to Name.
+-- Optional extra menu-key picker; Settings also contains one.
+-- Its handle exposes Get(), Set(key), and Button. Clearing the menu shortcut is
+-- safe: the floating Neptune logo can reopen a hidden window.
+local MenuPicker = Tabs.Reference:MenuKeybind("Menu shortcut")
 
--- CONFIG MANAGER (all mutating calls return success, message):
--- Manager:Save("Default")
--- Manager:Load("Default")           -- Updates visuals and calls each restored control callback.
--- Manager:List()                    -- Sorted array of saved names.
--- Manager:SetAutoload("Default")    -- Save it first; loaded on future runs automatically.
--- Manager:GetAutoload()             -- Selected name, or nil.
--- Manager:LoadAutoload()            -- Load the selected config manually.
--- Manager:ClearAutoload()
--- Manager:Delete("Default")
--- Manager.Available                -- Whether basic executor filesystem support exists.
--- Manager.Folder                   -- Config root; files live in Folder/Configs/Name.json.
--- Manager.CurrentConfig            -- Most recently saved/loaded config selection.
--- Manager.LastLoaded               -- Most recently loaded config name.
--- Library.LoadAutoloadConfig()      -- Shortcut to the current manager's LoadAutoload().
--- Save=false on a control, or IgnoreFlags={"Flag"} in LoadSetting, excludes its value/key.
--- AutoLoad=false in LoadSetting disables automatic loading for that run.
+Tabs.Reference:Section("Config examples")
+Tabs.Reference:Info(
+    "<b>Autoload is on.</b>\nSave and select a config once; future runs restore it. "
+        .. "Changes are saved only when you press Save."
+)
 
--- MENU / APPEARANCE:
--- Tabs.Main:MenuKeybind("Menu key")  -- Add a separate menu-key picker anywhere.
--- Library.setMenuKeybind("Insert")  -- Key names or Enum.KeyCode values are accepted.
--- Library.getMenuKeybind()
--- Library.setKeybind("Enabled", "K")
--- Library.setToggle("Enabled", true)
--- Library.setKeybindListVisible(true)
--- Library.setVisible(false)         -- Floating logo remains available to reopen.
--- Library.select(Tabs.Settings)
--- Library.group("Another group")    -- Sidebar heading for subsequently created pages.
--- Library.setAccent("Purple")       -- White, Red, Blue, Purple, Gold, Cyan, BloxFruits, Haki.
--- Library.setLogo("rbxassetid://123") -- Or an HTTPS PNG; download/cache handled internally.
--- Library.setStatus("Ready")
--- Library.setStatusDot(Library.theme.good)
+-- Config actions return success, message. Handle failures rather than assuming
+-- executor storage exists. This button requires an explicit click to save.
+Tabs.Reference:Button({
+    Name = "Save Default + enable autoload",
+    ButtonText = "Save",
+    Callback = function()
+        local Success, Message = Manager:Save("Default")
+        if Success then
+            Success, Message = Manager:SetAutoload("Default")
+        end
+        Library.notify(if Success then "Config" else "Config error", Message)
+    end,
+})
 
--- LIFECYCLE / HELPERS:
--- Library.connect(signal, callback) -- Track your own connection for automatic cleanup.
--- Library.onUnload(function() end)
--- Library.save(function() end)      -- Optional change hook; does not write a config file.
--- Library.refresh()                -- Refresh themed controls after direct config edits.
--- Library.filter()                 -- Reapply the current search query.
--- Library.httpGet(url)              -- Internal request / HttpGet helper.
--- Library.destroy()                -- Unload; loading a new library copy also unloads the old one.
+Tabs.Reference:Button({
+    Name = "Load selected autoload now",
+    ButtonText = "Load",
+    Callback = function()
+        local Success, Message = Library.LoadAutoloadConfig()
+        Library.notify(if Success then "Config" else "Config error", Message)
+    end,
+})
+
+-- Track your own listeners so re-execution/unload disconnects them.
+-- This property listener is only an example; it does not save a config.
+Library.connect(Controls.Textbox:GetPropertyChangedSignal("Text"), function()
+    Tiles.Status.Text = "Text edited"
+end)
+Library.onUnload(function()
+    -- Stop your own tasks and release external resources here.
+    print("Neptune example unloaded")
+end)
+
+-- Optional single setting-change hook. Re-registering replaces the previous hook.
+-- It is NOT a config save operation. Use Manager:Save(name) to write a file.
+Library.save(function()
+    State.Changes += 1
+end)
+
+-- IMPORTANT: all persisted controls and callbacks above exist before autoload.
+-- Call on ANY created tab: Tabs.TabICreated:LoadSetting({...}) is supported.
+-- Adds appearance, menu key, configs, autoload selection/clearing and Unload.
+-- Calling again on the SAME tab returns its manager without duplicating the UI.
+Manager = Tabs.Settings:LoadSetting({
+    Folder = "Neptune/Example", -- Relative executor-workspace path; use your own app name.
+    AutoLoad = true, -- ENABLED: restore the selected saved config on every script run.
+    IgnoreFlags = { "SessionNote" }, -- Exclude these values and toggle shortcuts.
+})
+
+--[[
+CONTROL HANDLE REFERENCE (examples; do not run all of these on startup):
+Controls.Enabled:Get()                  -> boolean
+Controls.Enabled:Set(true)              -> value/visuals/callback updated
+Controls.Enabled:Set(false, true)       -> silent; skips the user callback
+Controls.Enabled:SetKeybind("K")        -> key name or Enum.KeyCode.K; nil clears
+Controls.Amount:Get()
+Controls.Amount:Set(50, true)
+Controls.Mode:Get()
+Controls.Mode:Set("Second")
+Controls.Mode:Set(nil)                  -> clears a single selection
+Controls.Multiple:Get()                 -> array of stored values
+Controls.Multiple:Set({ "Two", "Three" })
+Controls.Dynamic.Refresh()             -> dot call; refresh choices/display
+Controls.Textbox.Text = "Updated"       -> actual Roblox TextBox
+Library.controls.Text:Set("Updated", true) -> registered persistence handle; silent
+Info:Set("Updated information")
+Info.Label                             -> underlying TextLabel
+MenuPicker:Get()
+MenuPicker:Set(Enum.KeyCode.Insert)
+MenuPicker.Button                      -> picker TextButton
+Library.Cfg.Enabled                    -> current stored value
+Library.Cfg.Keybinds.Enabled            -> current toggle key name, or nil
+Library.controls.Enabled               -> registered control handle
+
+CONFIG MANAGER REFERENCE:
+local Success, Message = Manager:Save("Default")
+Manager:Load("Default")                 -> restores visuals and callbacks
+Manager:List()                          -> sorted array of saved config names
+Manager:SetAutoload("Default")          -> select an EXISTING config for future runs
+Manager:GetAutoload()                   -> selected name, or nil
+Manager:LoadAutoload()                  -> load selected config immediately
+Manager:ClearAutoload()                 -> disable the selection; leaves configs intact
+Manager:Delete("Default")               -> delete config; clear selection if it used it
+Library.LoadAutoloadConfig()            -> current manager's LoadAutoload()
+Manager.Available                      -> basic filesystem support boolean
+Manager.Folder                         -> config root folder
+Manager.CurrentConfig                  -> current saved/loaded selection
+Manager.LastLoaded                     -> most recently loaded config name
+Library.ConfigManager                  -> most recently created settings manager
+
+Save/Load/SetAutoload/ClearAutoload/LoadAutoload/Delete return success, message.
+Use names with 1-64 letters, numbers, spaces, underscores or hyphens.
+Save=false and IgnoreFlags apply to saving AND loading values/shortcuts.
+If an excluded shortcut conflicts with the restored menu key, the menu wins.
+Unknown flags are ignored. Supported saved values: booleans, finite numbers,
+strings, primitive arrays, and empty single-select dropdown selections.
+Load restores all control values before dispatching restored callbacks once.
+Defaults are initial values, not a promise that callbacks run when constructing
+controls: initialize application state yourself, then use callbacks for changes.
+AutoLoad=false skips automatic restoration for that run, but does not erase the
+saved autoload selection. Do not call LoadAutoload again immediately after an
+AutoLoad=true setup; it would repeat restoration and callback dispatch.
+
+LIBRARY HELPERS:
+Library.select(Tabs.Main)               -> select a tab
+Library.setVisible(false)               -> hide menu; floating logo reopens it
+Library.setMenuKeybind("RightShift")    -> key string or Enum.KeyCode; nil clears
+Library.getMenuKeybind()                -> current key name, or nil
+Library.setKeybind("Enabled", "K")      -> change a toggle shortcut
+Library.setToggle("Enabled", true)      -> set toggle value/visuals/callback
+Library.setKeybindListVisible(true)     -> show/hide draggable shortcut panel
+Library.setAccent("Purple")            -> apply a built-in accent
+Library.setLogo(urlOrAssetId)           -> returns success boolean
+Library.setStatus("Ready")
+Library.setStatusDot(Library.theme.good)
+Library.notify("Title", "Message")
+Library.connect(signal, callback)      -> returns tracked RBXScriptConnection
+Library.onUnload(function() end)        -> register cleanup callback
+Library.save(function() end)            -> setting-change hook, NOT a file save
+Library.refresh()                      -> refresh themed controls
+Library.filter()                       -> reapply current search text
+Library.httpGet(url)                   -> internal HTTP helper
+Library.destroy()                      -> unload; repeated calls are safe
+
+State/accessors: Library.Cfg, controls, pages, theme, screen, KeybindFrame,
+ConfigManager, Unloaded. Prefer control Set methods over direct Cfg edits so
+values, callbacks and visuals stay in sync. Re-executing the library unloads
+the previous Neptune instance automatically.
+
+Menu/toggle shortcut conflicts: assigning the menu key clears conflicting toggle
+shortcuts; assigning an occupied toggle key moves it to the new toggle. Assigning
+the menu key through a toggle picker is rejected. TextBox focus blocks shortcuts.
+HTTPS logos require writefile plus getcustomasset/getsynasset. A fallback icon
+keeps the menu usable when image loading is unsupported.
+
+HTTP CACHE: if a client still loads old Solo branding or lacks LoadSetting after
+an update, use a fresh client session or pin BOTH this example's URL and its
+internal Library.luau URL to the desired Git commit instead of main.
+]]
