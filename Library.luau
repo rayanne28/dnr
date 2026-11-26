@@ -95,7 +95,14 @@ return (function()
         flag, n, n2 = flag2, 36, 46
     end
 
-    local Library = { themed = {} }
+    local Library = { themed = {}, controls = {} }
+
+    local function Register(flag, control, options)
+        control.Flag = flag
+        control.Save = not options or options.Save ~= false
+        Library.controls[flag] = control
+        return control
+    end
 
     function Library.themedBy(fn3)
         Library.themed[#Library.themed + 1] = fn3
@@ -111,6 +118,8 @@ return (function()
     end
 
     function Library.setAccent(v)
+        Settings.accent = if accents[v] then v else "White"
+        Config.__NeptuneSettings_Accent = Settings.accent
         local white3 = accents[v] or accents.White
         local accent = white3[1]
         local ahover = white3[2]
@@ -121,6 +130,9 @@ return (function()
 
     function Library.new(v, t5, t6)
         local parent = Instance.new(v)
+        if parent:IsA("GuiObject") then
+            parent.BorderSizePixel = 0
+        end
 
         for k, v2 in pairs(t5 or {}) do
             parent[k] = v2
@@ -404,6 +416,7 @@ return (function()
     local n5 = math.floor(math.clamp(n3 * 0.28, 112, 156))
 
     local t5 = {
+        Name = "Window",
         Size = UDim2.fromOffset(n3, n4),
         Position = UDim2.new(0.5, -n3 / 2, 0.5, -n4 / 2),
         BackgroundColor3 = Color3.fromRGB(255, 255, 255),
@@ -489,16 +502,17 @@ return (function()
     end))
 
     local parent3 = new("Frame", {
+        Name = "Sidebar",
         Size = UDim2.new(0, n5, 1, 0),
         BackgroundColor3 = theme.rail,
         BackgroundTransparency = 0.25,
         BorderSizePixel = 0,
         Parent = parent,
-    })
+    }, { Library.corner(10) })
 
     new("Frame", {
-        Size = UDim2.new(0, 1, 1, 0),
-        Position = UDim2.new(1, -1, 0, 0),
+        Size = UDim2.new(0, 1, 1, -20),
+        Position = UDim2.new(1, -1, 0, 10),
         BackgroundColor3 = theme.line,
         BackgroundTransparency = 0.4,
         BorderSizePixel = 0,
@@ -1400,45 +1414,132 @@ return (function()
 
     local KeybindList = new("Frame", {
         Name = "Keybinds",
-        Size = UDim2.fromOffset(200, 0),
-        Position = UDim2.new(1, -216, 0, 16),
+        Size = UDim2.fromOffset(224, 0),
+        Position = UDim2.new(1, -240, 0, 16),
         AutomaticSize = Enum.AutomaticSize.Y,
         BackgroundColor3 = theme.card,
         Visible = false,
+        ZIndex = 100,
         Parent = obj,
-    }, { Library.corner(8), Library.pad(10), new("UIListLayout", { Padding = UDim.new(0, 5) }) })
-    local KeybindText = Library.text({
-        Size = UDim2.new(1, 0, 0, 0),
-        AutomaticSize = Enum.AutomaticSize.Y,
-        Text = "",
-        TextWrapped = true,
-        Font = fonts.mono,
-        TextSize = 11,
-        TextColor3 = theme.text,
+    }, {
+        Library.corner(9),
+        Library.stroke(theme.line, 0.2),
+        Library.pad(10),
+        new("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }),
+    })
+    local KeybindHeader = new("Frame", {
+        Active = true,
+        Size = UDim2.new(1, 0, 0, 24),
+        BackgroundTransparency = 1,
+        LayoutOrder = 0,
+        ZIndex = 101,
         Parent = KeybindList,
     })
+    local KeybindIcon = Library.icon(KeybindHeader, "target", theme.accent, UDim2.fromOffset(1, 4))
+    Library.text({
+        Size = UDim2.new(1, -26, 1, 0),
+        Position = UDim2.fromOffset(25, 0),
+        Text = "KEYBINDS",
+        Font = fonts.mono,
+        TextSize = 10,
+        TextColor3 = theme.dim,
+        ZIndex = 102,
+        Parent = KeybindHeader,
+    })
+    local KeybindBody = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        LayoutOrder = 1,
+        ZIndex = 101,
+        Parent = KeybindList,
+    }, { new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) })
+    local KeybindRows = {}
     Library.KeybindFrame = KeybindList
+    Library.draggable(KeybindHeader, KeybindList)
 
     function Library.setKeybindListVisible(visible)
         KeybindList.Visible = visible == true
+        Config.__NeptuneSettings_ShowKeybinds = KeybindList.Visible
+        if Library.updateKeybindList then
+            Library.updateKeybindList()
+        end
     end
 
-    Library.themedBy(function()
-        local Lines = { "KEYBINDS", "Menu  [" .. DisplayKey(Settings.menuKeybind) .. "]" }
+    function Library.updateKeybindList()
+        local function Row(Id, Label, Key, Active, Order)
+            local Item = KeybindRows[Id]
+            if not Item then
+                local Frame = new("Frame", {
+                    Name = Id,
+                    Size = UDim2.new(1, 0, 0, 26),
+                    BackgroundTransparency = 1,
+                    ZIndex = 102,
+                    Parent = KeybindBody,
+                })
+                local Dot = new("Frame", {
+                    Size = UDim2.fromOffset(5, 5),
+                    Position = UDim2.new(0, 1, 0.5, -2),
+                    ZIndex = 103,
+                    Parent = Frame,
+                }, { Library.corner(3) })
+                local Text = Library.text({
+                    Size = UDim2.new(1, -88, 1, 0),
+                    Position = UDim2.fromOffset(15, 0),
+                    Text = "",
+                    Font = fonts.body,
+                    TextSize = 12,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    ZIndex = 103,
+                    Parent = Frame,
+                })
+                local Pill = new("Frame", {
+                    Size = UDim2.fromOffset(68, 22),
+                    Position = UDim2.new(1, -68, 0.5, -11),
+                    BackgroundColor3 = theme.lift,
+                    ZIndex = 103,
+                    Parent = Frame,
+                }, { Library.corner(5) })
+                local KeyText = Library.text({
+                    Size = UDim2.fromScale(1, 1),
+                    Text = "",
+                    Font = fonts.mono,
+                    TextSize = 10,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    ZIndex = 104,
+                    Parent = Pill,
+                })
+                Item = { Frame = Frame, Dot = Dot, Text = Text, Key = KeyText }
+                KeybindRows[Id] = Item
+            end
+            Item.Frame.LayoutOrder = Order
+            Item.Text.Text = Label
+            Item.Text.TextColor3 = if Active then theme.text else theme.dim
+            Item.Dot.BackgroundColor3 = if Active then theme.accent else theme.mute
+            Item.Key.Text = DisplayKey(Key)
+            Item.Key.TextColor3 = theme.text
+        end
+        local Present = { __menu = true }
+        Row("__menu", "Menu", Settings.menuKeybind, Settings.menuKeybind ~= nil, 0)
         local Flags = {}
         for Flag in pairs(Config.Keybinds) do
             table.insert(Flags, Flag)
         end
         table.sort(Flags)
-        for _, Flag in ipairs(Flags) do
+        for Index, Flag in ipairs(Flags) do
+            Present[Flag] = true
             local Toggle = Library.toggles[Flag]
-            table.insert(
-                Lines,
-                (Toggle and Toggle.label or Flag) .. "  [" .. DisplayKey(Config.Keybinds[Flag]) .. "]"
-            )
+            Row(Flag, Toggle and Toggle.label or Flag, Config.Keybinds[Flag], Config[Flag] == true, Index)
         end
-        KeybindText.Text = table.concat(Lines, "\n")
-    end)
+        for Id, Item in pairs(KeybindRows) do
+            if not Present[Id] then
+                Item.Frame:Destroy()
+                KeybindRows[Id] = nil
+            end
+        end
+        Library.paintIcon(KeybindIcon, theme.accent)
+    end
+    Library.themedBy(Library.updateKeybindList)
 
     -- Capture is handled before menu/toggle shortcuts, so assigning a key cannot trigger it.
     TrackConnection(UserInputService.InputBegan:Connect(function(Input, Processed)
@@ -1462,11 +1563,14 @@ return (function()
             Library.refresh()
             return
         end
-        if Processed or UserInputService:GetFocusedTextBox() then
+        if UserInputService:GetFocusedTextBox() then
             return
         end
         if Name == Settings.menuKeybind then
             Library.setVisible(not parent.Visible)
+            return
+        end
+        if Processed then
             return
         end
         for Flag, Key in pairs(Config.Keybinds) do
@@ -1510,8 +1614,9 @@ return (function()
     end
 
     function Page:Toggle(label, flag, description, callback, showKeybind)
+        local Options
         if type(label) == "table" then
-            local Options = label
+            Options = label
             label = Options.Name or Options.Text or "Toggle"
             flag = Options.Flag or label
             description, callback = Options.Description, Options.Callback
@@ -1544,7 +1649,7 @@ return (function()
             ZIndex = 6,
             Parent = Switch,
         }, { Library.corner(7) })
-        local Control = { label = label, Flag = flag }
+        local Control = { label = label, Flag = flag, Kind = "Toggle", Callback = callback }
         local function Render()
             local Enabled = Config[flag]
             Control.Value = Enabled
@@ -1557,6 +1662,7 @@ return (function()
         function Control:Set(Value, Silent)
             Config[flag] = Value == true
             Render()
+            Library.updateKeybindList()
             SaveCallback()
             if callback and not Silent then
                 task.spawn(callback, Config[flag])
@@ -1607,7 +1713,7 @@ return (function()
         Library.toggles[flag] = Control
         Library.themedBy(Render)
         Library.refresh()
-        return Control
+        return Register(flag, Control, Options)
     end
 
     function Library.setToggle(v6, v13)
@@ -1629,8 +1735,9 @@ return (function()
     end
 
     function Page:Slider(v6, flag3, min, max, step, s2, desc, cb)
+        local Options
         if type(v6) == "table" then
-            local Options = v6
+            Options = v6
             v6, flag3 =
                 Options.Name or Options.Text or "Slider",
                 Options.Flag or Options.Name or Options.Text or "Slider"
@@ -1860,7 +1967,9 @@ return (function()
                 { Size = UDim2.new(0, 12, 0, 12) }
             ):Play()
         end))
-        return {
+        return Register(flag3, {
+            Kind = "Slider",
+            Callback = cb,
             Get = function()
                 return Config[flag3]
             end,
@@ -1873,12 +1982,13 @@ return (function()
                     task.spawn(cb, Value)
                 end
             end,
-        }
+        }, Options)
     end
 
     function Page:Dropdown(v6, v13, t40, flag3, v14, v15)
+        local Options
         if type(v6) == "table" then
-            local Options = v6
+            Options = v6
             v6, v13 =
                 Options.Name or Options.Text or "Dropdown",
                 Options.Flag or Options.Name or Options.Text or "Dropdown"
@@ -2217,7 +2327,10 @@ return (function()
             end
             t45.Text = fn6()
         end
-        return {
+        return Register(v13, {
+            Kind = "Dropdown",
+            Multi = flag3,
+            Callback = v15,
             Refresh = Refresh,
             Get = function()
                 return Config[v13]
@@ -2230,7 +2343,7 @@ return (function()
                     task.spawn(v15, Value)
                 end
             end,
-        }
+        }, Options)
     end
 
     function Page:Input(v6, desc, placehol)
@@ -2265,7 +2378,31 @@ return (function()
             local Flag = Options.Flag or Options.Name or Options.Text or "Input"
             Textbox.Text = tostring(Options.Default or "")
             Config[Flag] = Textbox.Text
+            local Updating = false
+            local LastText = Textbox.Text
+            Register(Flag, {
+                Kind = "Input",
+                Callback = Options.Callback,
+                Get = function()
+                    return Textbox.Text
+                end,
+                Set = function(_, Value, Silent)
+                    LastText = tostring(Value)
+                    Updating = true
+                    Textbox.Text = LastText
+                    Updating = false
+                    Config[Flag] = Textbox.Text
+                    SaveCallback()
+                    if Options.Callback and not Silent then
+                        task.spawn(Options.Callback, Textbox.Text)
+                    end
+                end,
+            }, Options)
             local function Changed()
+                if Updating or Textbox.Text == LastText then
+                    return
+                end
+                LastText = Textbox.Text
                 Config[Flag] = Textbox.Text
                 SaveCallback()
                 if Options.Callback then
@@ -2455,6 +2592,407 @@ return (function()
         if t20 then
             t20.BackgroundColor3 = v6 or theme.mute
         end
+    end
+
+    -- Configs are stored by explicit control flags, never by layout position.
+    function Page:LoadSetting(options)
+        if self.SettingsManager then
+            return self.SettingsManager
+        end
+        options = options or {}
+        local HttpService = game:GetService("HttpService")
+        local Folder = (options.Folder or "NeptuneUI"):gsub("\\", "/"):gsub("/+$", "")
+        assert(
+            #Folder > 0
+                and #Folder <= 200
+                and not Folder:find("..", 1, true)
+                and not Folder:match("^/")
+                and Folder:match("^[%w_ /%-]+$"),
+            "Use a relative config folder"
+        )
+        local ConfigFolder = Folder .. "/Configs"
+        local AutoloadPath = Folder .. "/Autoload.json"
+        local Manager = {
+            Folder = Folder,
+            Available = type(readfile) == "function"
+                and type(writefile) == "function"
+                and type(isfolder) == "function"
+                and type(makefolder) == "function",
+        }
+        self.SettingsManager = Manager
+        Library.ConfigManager = Manager
+        local Ignore = {}
+        for _, Flag in ipairs(options.IgnoreFlags or {}) do
+            Ignore[Flag] = true
+        end
+
+        local function Name(value)
+            local Result = tostring(value or ""):match("^%s*(.-)%s*$"):gsub("%.json$", "")
+            assert(
+                #Result > 0 and #Result <= 64 and Result:match("^[%w_ %-]+$"),
+                "Use 1-64 letters, numbers, spaces, underscores or hyphens for the config name"
+            )
+            return Result
+        end
+        local function FileExists(path)
+            if type(isfile) == "function" then
+                return isfile(path)
+            end
+            local Ok = pcall(readfile, path)
+            return Ok
+        end
+        local function EnsureFolders()
+            assert(Manager.Available, "Config files are not supported by this executor")
+            local Current = ""
+            for Part in (ConfigFolder .. "/"):gmatch("([^/]+)/") do
+                Current = if Current == "" then Part else Current .. "/" .. Part
+                if not isfolder(Current) then
+                    makefolder(Current)
+                end
+            end
+        end
+        local function Run(callback)
+            local Ok, Result = pcall(callback)
+            if Ok then
+                if Manager._RefreshUI then
+                    Manager._RefreshUI()
+                end
+                return true, Result
+            end
+            return false, tostring(Result)
+        end
+        local function ConfigPath(name)
+            return ConfigFolder .. "/" .. Name(name) .. ".json"
+        end
+        local function Included(flag, control)
+            return control.Save ~= false and not Ignore[flag] and not flag:match("^__NeptuneSettings_")
+        end
+        local function Read(path)
+            assert(Manager.Available, "Config files are not supported by this executor")
+            assert(FileExists(path), "Config file not found")
+            local Data = HttpService:JSONDecode(readfile(path))
+            assert(type(Data) == "table", "Invalid config file")
+            return Data
+        end
+
+        function Manager:List()
+            if not self.Available or type(listfiles) ~= "function" or not isfolder(ConfigFolder) then
+                return {}
+            end
+            local Ok, Files = pcall(listfiles, ConfigFolder)
+            if not Ok or type(Files) ~= "table" then
+                return {}
+            end
+            local Names, Seen = {}, {}
+            for _, Path in ipairs(Files) do
+                local Entry = Path:gsub("\\", "/"):match("([^/]+)%.json$")
+                if Entry and not Seen[Entry] then
+                    Seen[Entry] = true
+                    table.insert(Names, Entry)
+                end
+            end
+            table.sort(Names)
+            return Names
+        end
+
+        function Manager:Save(name)
+            return Run(function()
+                local Path = ConfigPath(name)
+                local Values, Keys, Unset = {}, {}, {}
+                for Flag, Control in pairs(Library.controls) do
+                    if Included(Flag, Control) then
+                        local Value = Control:Get()
+                        if Value == nil then
+                            table.insert(Unset, Flag)
+                        else
+                            Values[Flag] = Value
+                        end
+                    end
+                end
+                for Flag, Key in pairs(Config.Keybinds) do
+                    local Control = Library.controls[Flag]
+                    if Control and Included(Flag, Control) then
+                        Keys[Flag] = Key
+                    end
+                end
+                local Encoded = HttpService:JSONEncode({
+                    Version = 1,
+                    Values = Values,
+                    Unset = Unset,
+                    Keybinds = Keys,
+                    MenuKeybind = Settings.menuKeybind or false,
+                    Accent = Settings.accent,
+                    ShowKeybinds = KeybindList.Visible,
+                })
+                EnsureFolders()
+                writefile(Path, Encoded)
+                self.CurrentConfig = Name(name)
+                return "Saved " .. Name(name)
+            end)
+        end
+
+        function Manager:Load(name)
+            return Run(function()
+                local Data = Read(ConfigPath(name))
+                assert(
+                    Data.Version == 1 and type(Data.Values) == "table" and type(Data.Keybinds) == "table",
+                    "Unsupported config format"
+                )
+                local MenuKey = KeyName(Data.MenuKeybind)
+                assert(type(Data.Accent) == "string" and accents[Data.Accent], "Invalid config accent")
+                assert(type(Data.ShowKeybinds) == "boolean", "Invalid keybind-list setting")
+                local Keys = {}
+                for Flag, Key in pairs(Data.Keybinds) do
+                    assert(type(Flag) == "string", "Invalid keybind flag")
+                    Keys[Flag] = KeyName(Key)
+                end
+                local Pending = {}
+                assert(Data.Unset == nil or type(Data.Unset) == "table", "Invalid empty-selection list")
+                for _, Flag in ipairs(Data.Unset or {}) do
+                    assert(type(Flag) == "string", "Invalid empty-selection flag")
+                    local Control = Library.controls[Flag]
+                    if
+                        Control
+                        and Included(Flag, Control)
+                        and Control.Kind == "Dropdown"
+                        and not Control.Multi
+                    then
+                        table.insert(Pending, { Control = Control })
+                    end
+                end
+                for Flag, Value in pairs(Data.Values) do
+                    local Control = Library.controls[Flag]
+                    if Control and Included(Flag, Control) then
+                        if Control.Kind == "Toggle" then
+                            assert(type(Value) == "boolean", "Invalid toggle value")
+                        elseif Control.Kind == "Slider" then
+                            assert(
+                                type(Value) == "number" and Value == Value and math.abs(Value) < math.huge,
+                                "Invalid slider value"
+                            )
+                        elseif Control.Kind == "Input" then
+                            assert(type(Value) == "string", "Invalid input value")
+                        elseif Control.Multi then
+                            assert(type(Value) == "table", "Invalid multi-dropdown value")
+                            for Index, Entry in pairs(Value) do
+                                assert(
+                                    type(Index) == "number"
+                                        and Index % 1 == 0
+                                        and Index >= 1
+                                        and Index <= #Value
+                                        and (
+                                            type(Entry) == "string"
+                                            or type(Entry) == "number"
+                                            or type(Entry) == "boolean"
+                                        ),
+                                    "Invalid multi-dropdown entry"
+                                )
+                            end
+                        else
+                            assert(
+                                type(Value) == "string" or type(Value) == "number" or type(Value) == "boolean",
+                                "Invalid dropdown value"
+                            )
+                        end
+                        table.insert(Pending, { Control = Control, Value = Value })
+                    end
+                end
+                -- Restore every value before dispatching user callbacks.
+                for _, Entry in ipairs(Pending) do
+                    Entry.Control:Set(Entry.Value, true)
+                end
+                for Flag, Control in pairs(Library.controls) do
+                    if Included(Flag, Control) then
+                        Config.Keybinds[Flag] = nil
+                    end
+                end
+                Library.setMenuKeybind(MenuKey)
+                local Flags = {}
+                for Flag in pairs(Keys) do
+                    table.insert(Flags, Flag)
+                end
+                table.sort(Flags)
+                for _, Flag in ipairs(Flags) do
+                    local Control = Library.controls[Flag]
+                    if Control and Included(Flag, Control) and Keys[Flag] ~= MenuKey then
+                        Library.setKeybind(Flag, Keys[Flag])
+                    end
+                end
+                Config.__NeptuneSettings_Accent = Data.Accent
+                Library.setAccent(Data.Accent)
+                Library.setKeybindListVisible(Data.ShowKeybinds)
+                Library.refresh()
+                self.LastLoaded = Name(name)
+                self.CurrentConfig = self.LastLoaded
+                for _, Entry in ipairs(Pending) do
+                    if Entry.Control.Callback then
+                        task.spawn(Entry.Control.Callback, Entry.Control:Get())
+                    end
+                end
+                Library.setStatus("Loaded " .. self.LastLoaded)
+                return "Loaded " .. self.LastLoaded
+            end)
+        end
+
+        function Manager:GetAutoload()
+            if not self.Available then
+                return nil
+            end
+            local Ok, Data = pcall(Read, AutoloadPath)
+            if not Ok then
+                return nil
+            end
+            local Valid, Result = pcall(Name, Data.Name)
+            return if Valid then Result else nil
+        end
+
+        function Manager:SetAutoload(name)
+            return Run(function()
+                local ValidName = Name(name)
+                assert(
+                    self.Available and FileExists(ConfigPath(ValidName)),
+                    "Save this config before selecting autoload"
+                )
+                EnsureFolders()
+                writefile(AutoloadPath, HttpService:JSONEncode({ Name = ValidName }))
+                return "Autoload: " .. ValidName
+            end)
+        end
+
+        function Manager:ClearAutoload()
+            return Run(function()
+                assert(self.Available, "Config files are not supported by this executor")
+                -- A null marker works even when the executor has no delfile.
+                EnsureFolders()
+                writefile(AutoloadPath, HttpService:JSONEncode({ Disabled = true }))
+                return "Autoload disabled"
+            end)
+        end
+
+        function Manager:LoadAutoload()
+            local Auto = self:GetAutoload()
+            if not Auto then
+                return false, "No autoload config selected"
+            end
+            return self:Load(Auto)
+        end
+
+        function Manager:Delete(name)
+            return Run(function()
+                local Path = ConfigPath(name)
+                assert(self.Available and FileExists(Path), "Config file not found")
+                assert(type(delfile) == "function", "Deleting configs is not supported by this executor")
+                if self:GetAutoload() == Name(name) then
+                    local Ok, Message = self:ClearAutoload()
+                    assert(Ok, Message)
+                end
+                delfile(Path)
+                if self.CurrentConfig == Name(name) then
+                    self.CurrentConfig = nil
+                end
+                return "Deleted " .. Name(name)
+            end)
+        end
+
+        self:Section("Interface")
+        self:MenuKeybind()
+        self:Toggle({
+            Name = "Show keybinds",
+            Flag = "__NeptuneSettings_ShowKeybinds",
+            Save = false,
+            Default = KeybindList.Visible,
+            Callback = Library.setKeybindListVisible,
+        })
+        self:Dropdown({
+            Name = "Accent",
+            Flag = "__NeptuneSettings_Accent",
+            Save = false,
+            Default = Settings.accent,
+            Values = { "White", "Red", "Blue", "Purple", "Gold", "Cyan", "BloxFruits", "Haki" },
+            Callback = Library.setAccent,
+        })
+        self:Section("Configurations")
+        local NameInput = self:Input({
+            Name = "Config name",
+            Flag = "__NeptuneSettings_Name",
+            Default = "Default",
+            Placeholder = "My config",
+            Save = false,
+        })
+        local SavedDropdown = self:Dropdown({
+            Name = "Saved configs",
+            Flag = "__NeptuneSettings_Selected",
+            Default = "",
+            Values = function()
+                return Manager:List()
+            end,
+            Save = false,
+            Callback = function(Value)
+                NameInput.Text = Value
+            end,
+        })
+        local Status = self:Info("")
+        local DisplayedConfig
+        local function UpdateStatus()
+            if Manager.CurrentConfig ~= DisplayedConfig then
+                DisplayedConfig = Manager.CurrentConfig
+                if DisplayedConfig then
+                    NameInput.Text = DisplayedConfig
+                end
+                SavedDropdown:Set(DisplayedConfig or "", true)
+            end
+            Status:Set(
+                if Manager.Available
+                    then "Autoload: " .. (Manager:GetAutoload() or "None")
+                    else "This executor does not support config file storage."
+            )
+            SavedDropdown.Refresh()
+        end
+        Manager._RefreshUI = UpdateStatus
+        local function Action(method)
+            local Ok, Message = method(Manager, NameInput.Text)
+            Library.notify(if Ok then "Config" else "Config error", Message)
+            UpdateStatus()
+        end
+        for _, Item in ipairs({
+            { "Save config", "Save", Manager.Save },
+            { "Load config", "Load", Manager.Load },
+            { "Delete config", "Delete", Manager.Delete },
+            { "Autoload this config", "Set", Manager.SetAutoload },
+            { "Clear autoload", "Clear", Manager.ClearAutoload },
+        }) do
+            self:Button({
+                Name = Item[1],
+                ButtonText = Item[2],
+                Callback = function()
+                    Action(Item[3])
+                end,
+            })
+        end
+        self:Section("Library")
+        self:Button({ Name = "Unload", ButtonText = "Unload", Callback = Library.destroy })
+        UpdateStatus()
+        if options.AutoLoad ~= false then
+            task.defer(function()
+                if Library.Unloaded then
+                    return
+                end
+                local Selected = Manager:GetAutoload()
+                if Selected then
+                    local Ok, Message = Manager:Load(Selected)
+                    Library.notify(if Ok then "Autoload" else "Autoload error", Message)
+                    UpdateStatus()
+                end
+            end)
+        end
+        return Manager
+    end
+
+    function Library.LoadAutoloadConfig()
+        if not Library.ConfigManager then
+            return false, "Call Tab:LoadSetting() first"
+        end
+        return Library.ConfigManager:LoadAutoload()
     end
 
     function Library.connect(signal, callback)
