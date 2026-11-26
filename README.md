@@ -84,6 +84,7 @@ Sliders require `Max > Min` and `Step > 0`; display precision is capped at two d
 ## Keybind behavior
 
 - RightShift is the default menu shortcut. Menu shortcuts work even if Roblox marks the key as already handled, but never while typing into a TextBox.
+- Toggle shortcuts skip input Roblox has already handled. Reserved keys such as F7 may therefore bind successfully without activating the toggle; choose an available key such as K instead.
 - Click a displayed key and press its replacement. Escape cancels; Backspace clears. A key being captured never activates its shortcut during assignment.
 - `Keybind = "F6"` gives a toggle a picker and default shortcut; `Keybind = true` gives it an empty picker.
 - Menu and toggle shortcuts use separate keys. Assigning a menu key removes conflicting toggle shortcuts; assigning an already-used toggle key moves it to the new toggle.
@@ -120,3 +121,9 @@ Library functions use dot syntax; tab and returned control/manager methods use c
 Accents: White, Red, Blue, Purple, Gold, Cyan, BloxFruits, Haki. Icons: star, target, bars, swords, up, pin, eye. State/accessors include `Cfg`, `controls`, `pages`, `theme`, `screen`, `KeybindFrame`, `ConfigManager`, and `Unloaded`.
 
 Loading a new library instance automatically unloads the previous Neptune instance. PNG URLs require executor support for `writefile` and `getcustomasset` (or `getsynasset`); download/cache handling is built in. The default uploaded PNG is used in both logo locations, with cache file `NeptuneUI-logo.png`. An unsupported image loader leaves a usable fallback icon and a console warning.
+
+## Testing and cached downloads
+
+The library and example compile with the Luau compiler. Mock regression tests cover handled RightShift input, key capture, rounded styling, config callbacks and exclusions, corrupt files, autoload, missing filesystem support, and cleanup. Real MCP testing also verified the published library in a connected Roblox client: native RightShift hide/show, toggle key assignment and activation, the typing guard, filesystem save/load, and autoload after a fresh library load. The Neptune logo, rounded sidebar, and styled keybind panel were inspected in a window capture.
+
+Some clients cache `game:HttpGet` responses across script runs. If an updated URL still shows old branding or lacks `LoadSetting`, use a fresh client session or pin both the example download and its internal library download to the desired Git commit instead of `main`. Loading only a pinned example can still load a cached library if its internal URL points to `main`.

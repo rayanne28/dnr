@@ -16,6 +16,7 @@ Tabs.Main:Section("Controls")
 
 -- Toggle: Name, Flag?, Description?, Default?, Keybind?, Save?, Callback?.
 -- Keybind = true shows an empty picker; a key name sets its default.
+-- Toggle shortcuts ignore Roblox-handled input; avoid reserved keys such as F7.
 local Toggle = Tabs.Main:Toggle({
     Name = "Enabled",
     Flag = "Enabled",
@@ -29,6 +30,7 @@ local Toggle = Tabs.Main:Toggle({
 -- Slider: Name, Flag?, Default?, Min?, Max?, Step?, Suffix?, Description?, Save?, Callback?.
 local Amount = Tabs.Main:Slider({
     Name = "Amount",
+    Flag = "Amount",
     Min = 0,
     Max = 100,
     Step = 1,
@@ -44,6 +46,7 @@ local Amount = Tabs.Main:Slider({
 -- Entries may be { label = "Display name", value = "stored value" }.
 local Mode = Tabs.Main:Dropdown({
     Name = "Mode",
+    Flag = "Mode",
     Values = { "First", "Second", "Third" },
     Default = "First",
     Callback = function(Value)
@@ -54,6 +57,7 @@ local Mode = Tabs.Main:Dropdown({
 -- Multi dropdowns store an array, not a boolean map.
 Tabs.Main:Dropdown({
     Name = "Multiple",
+    Flag = "Multiple",
     Values = { "One", "Two", "Three" },
     Multi = true,
     Default = { "One" },
@@ -67,6 +71,7 @@ Tabs.Main:Dropdown({
 -- Returns the Roblox TextBox. Defaults and config persistence are automatic.
 local Textbox = Tabs.Main:Input({
     Name = "Text",
+    Flag = "Text",
     Default = "Hello",
     Placeholder = "Type here...",
     Finished = true,
@@ -98,7 +103,7 @@ local Manager = Tabs.Settings:LoadSetting({ Folder = "Neptune/Example", AutoLoad
 -- CONTROL HANDLES (examples; uncomment when needed):
 -- Toggle:Set(true)                  -- Set(value, silent?) updates value and visuals.
 -- Toggle:Get()                     -- Current value. silent=true skips the callback.
--- Toggle:SetKeybind("F7")
+-- Toggle:SetKeybind("K")
 -- Amount:Set(50)
 -- Mode:Set("Second")
 -- Mode.Refresh()                   -- Refresh a dynamic dropdown's choices/display.
@@ -115,6 +120,10 @@ local Manager = Tabs.Settings:LoadSetting({ Folder = "Neptune/Example", AutoLoad
 -- Manager:LoadAutoload()            -- Load the selected config manually.
 -- Manager:ClearAutoload()
 -- Manager:Delete("Default")
+-- Manager.Available                -- Whether basic executor filesystem support exists.
+-- Manager.Folder                   -- Config root; files live in Folder/Configs/Name.json.
+-- Manager.CurrentConfig            -- Most recently saved/loaded config selection.
+-- Manager.LastLoaded               -- Most recently loaded config name.
 -- Library.LoadAutoloadConfig()      -- Shortcut to the current manager's LoadAutoload().
 -- Save=false on a control, or IgnoreFlags={"Flag"} in LoadSetting, excludes its value/key.
 -- AutoLoad=false in LoadSetting disables automatic loading for that run.
@@ -123,7 +132,8 @@ local Manager = Tabs.Settings:LoadSetting({ Folder = "Neptune/Example", AutoLoad
 -- Tabs.Main:MenuKeybind("Menu key")  -- Add a separate menu-key picker anywhere.
 -- Library.setMenuKeybind("Insert")  -- Key names or Enum.KeyCode values are accepted.
 -- Library.getMenuKeybind()
--- Library.setKeybind("Enabled", "F7")
+-- Library.setKeybind("Enabled", "K")
+-- Library.setToggle("Enabled", true)
 -- Library.setKeybindListVisible(true)
 -- Library.setVisible(false)         -- Floating logo remains available to reopen.
 -- Library.select(Tabs.Settings)
