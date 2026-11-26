@@ -2721,8 +2721,27 @@ return (function()
         }
     end
 
-    function Page:Tiles(t40)
-        local card = self.card or self:Section(self.name)
+    function Page:Tiles(t40, Options)
+        local card
+        if Options and Options.Standalone then
+            self.n += 1
+            card = {
+                inst = new("Frame", {
+                    Name = "StandaloneTiles",
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    LayoutOrder = self.n,
+                    Parent = self.scroll,
+                }, { new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }) }),
+                rows = {},
+                n = 0,
+                title = "",
+            }
+            self.cards[#self.cards + 1] = card
+        else
+            card = self.card or self:Section(self.name)
+        end
         card.n += 2
 
         local t41 = {

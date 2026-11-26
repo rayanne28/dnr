@@ -71,7 +71,7 @@ Use unique, stable `Flag` strings for settings you want to restore across script
 | `Tab:Input(options)` | `Name`, `Flag`, `Description`, `Default`, `Placeholder`, `Finished`, `Save`, `Callback`. Returns the Roblox TextBox. |
 | `Tab:Button(options)` | `Name`, `Description`, `ButtonText`, `Callback` (or `Func`). Returns the Roblox TextButton. |
 | `Tab:Info(text)` | Wrapped RichText label. Returned handle supports `Set(text)` and exposes `Label`. |
-| `Tab:Tiles(names)` | Two-column grid; returns TextLabels keyed by the supplied unique names. |
+| `Tab:Tiles(names, options?)` | Two-column grid; returns TextLabels keyed by the supplied unique names. Use `{ Standalone = true }` to omit the section card and heading. |
 | `Tab:MenuKeybind(label?)` | Menu-key picker. Returns `Get()`, `Set(key)`, and its `Button`. |
 | `Tab:LoadSetting(options?)` | Adds the integrated settings UI; returns its config manager. |
 
@@ -80,6 +80,8 @@ Use unique, stable `Flag` strings for settings you want to restore across script
 Dropdown defaults are **stored values**, not numeric indexes. Multi dropdowns use ordered arrays such as `{ "One", "Two" }`. `Values` may be an array, a function returning an array, or an array of `{ label = "Displayed", value = "stored" }` records. The collapsed text displays the stored value. `Dropdown.Refresh()` rebuilds an open list or updates the collapsed text.
 
 Sliders require `Max > Min` and `Step > 0`; display precision is capped at two decimal places. Inputs with `Finished = true` call back on focus loss; otherwise they call back as text changes. TextBox defaults and config persistence are automatic. Information-label searches index their initial text; changing displayed text with `Set` does not reindex it.
+
+For a Home tab containing only information tiles, use `Home:Tiles({ "Total executions", "Time remaining" }, { Standalone = true })`. This renders the tiles directly on the tab without creating a section or section heading. Existing `Tiles(names)` calls retain their original section layout.
 
 ## UI locking
 

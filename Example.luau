@@ -289,6 +289,8 @@ Tabs.Reference:Section("Information and helpers")
 local Info = Tabs.Reference:Info("<b>Neptune UI</b>\nRightShift shows or hides the menu.")
 
 -- TILES returns TextLabels keyed by the supplied unique names.
+-- For a Home tab with no section/card heading, use the second options argument:
+-- local HomeTiles = Tabs.Home:Tiles({ "Total executions", "Time remaining" }, { Standalone = true })
 local Tiles = Tabs.Reference:Tiles({ "Status", "Version" })
 Tiles.Status.Text = "Ready"
 Tiles.Version.Text = "v1.0"
