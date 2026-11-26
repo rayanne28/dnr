@@ -2,7 +2,7 @@ local Library =
     loadstring(game:HttpGet("https://raw.githubusercontent.com/rayanne28/dnr/main/Library.luau"))()
 
 Library.init({
-    title = "Neptune Hub",
+    title = "Neptune",
     subtitle = "Example",
     accent = "Cyan",
     menuKeybind = "RightShift",
