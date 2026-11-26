@@ -1,0 +1,106 @@
+{
+  "original_unchanged": true,
+  "library_methods_preserved": [
+    "themedBy",
+    "refresh",
+    "setAccent",
+    "new",
+    "corner",
+    "stroke",
+    "tween",
+    "pad",
+    "text",
+    "icon",
+    "paintIcon",
+    "draggable",
+    "setVisible",
+    "notify",
+    "group",
+    "page",
+    "filter",
+    "select",
+    "setToggle",
+    "save",
+    "setStatus",
+    "setStatusDot",
+    "destroy",
+    "init"
+  ],
+  "page_methods_preserved": [
+    "Section",
+    "Toggle",
+    "Slider",
+    "Dropdown",
+    "Input",
+    "Button",
+    "Info",
+    "Tiles"
+  ],
+  "embedded_logo_unchanged": true,
+  "embedded_logo_bytes": 42269,
+  "repository": "https://github.com/rayanne28/dnr",
+  "branch": "main",
+  "hosted_examples_and_dependencies_checked": true,
+  "local_user_paths_removed": true,
+  "stylua_luau_parse_and_ast_verification": "passed",
+  "stylua_final_format_check": "passed",
+  "python_extraction_script_compile": "passed",
+  "roblox_runtime_tested": false,
+  "files": [
+    {
+      "name": ".gitattributes",
+      "lines": 6,
+      "bytes": 109
+    },
+    {
+      "name": ".gitignore",
+      "lines": 7,
+      "bytes": 64
+    },
+    {
+      "name": ".stylua.toml",
+      "lines": 5,
+      "bytes": 97
+    },
+    {
+      "name": "AdapterExample.luau",
+      "lines": 140,
+      "bytes": 4207
+    },
+    {
+      "name": "animediceoutput.formatted.luau",
+      "lines": 5566,
+      "bytes": 219751
+    },
+    {
+      "name": "Example.luau",
+      "lines": 353,
+      "bytes": 12293
+    },
+    {
+      "name": "extract_ui.py",
+      "lines": 95,
+      "bytes": 4040
+    },
+    {
+      "name": "extraction.json",
+      "lines": 19,
+      "bytes": 465
+    },
+    {
+      "name": "Library.luau",
+      "lines": 2771,
+      "bytes": 133790
+    },
+    {
+      "name": "README.md",
+      "lines": 298,
+      "bytes": 20469
+    },
+    {
+      "name": "WindowAdapter.luau",
+      "lines": 468,
+      "bytes": 14052
+    }
+  ]
+}

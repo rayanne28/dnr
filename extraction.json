@@ -1,0 +1,19 @@
+{
+  "source": "animediceoutput.luau",
+  "source_sha256": "d8a75ccf1a5819322fb9c61f92092a7044244b1cb4bef22e8dac5cdf9bd04439",
+  "source_lines": 4860,
+  "library_source_lines": [
+    10,
+    2197
+  ],
+  "adapter_source_lines": [
+    2201,
+    2641
+  ],
+  "behavior_changes": [],
+  "notes": [
+    "The complete original script is also saved for formatting.",
+    "No game code was executed.",
+    "Roblox runtime behavior has not been tested."
+  ]
+}
