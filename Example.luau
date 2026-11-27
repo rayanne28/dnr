@@ -1,32 +1,4 @@
---[[
-NEPTUNE UI - COMPLETE EXAMPLE / REFERENCE FOR FUTURE AI PROMPTS
 
-This runnable example demonstrates every main control and documents the supported
-application API. It only demonstrates UI; callbacks do not modify the game.
-Library functions use DOT syntax. Tab/control/config methods use COLON syntax,
-except Dropdown.Refresh(), which is a function on the returned handle.
-
-AI INSTRUCTIONS WHEN ADAPTING THIS FILE:
-- Use the real Neptune API shown here; do not invent methods or dependencies.
-- Give every saved control a unique, stable Flag. Store by Flag, not layout order.
-- Create ALL controls and callbacks before calling Tab:LoadSetting().
-- Keep AutoLoad = true. Restore callbacks must safely apply the loaded value.
-- Use Save = false or IgnoreFlags for temporary values and their toggle shortcuts.
-- Track custom connections with Library.connect and cleanup with Library.onUnload.
-- Inputs return a Roblox TextBox; other value controls return Get/Set handles.
-- Do not add your own menu input listener: RightShift is built in.
-
-AUTOLOAD IS ENABLED BELOW:
-On first use, click "Save Default + enable autoload" on the Reference tab, or save
-a config in Settings and click Autoload > "Use selected". Future runs restore it.
-AutoLoad = true loads the selected config; it does NOT create a config, select one,
-or save every change automatically. No saved selection on first run is normal.
-The example never silently overwrites your saved configs.
-
-Files: Neptune/Example/Configs/Name.json and Neptune/Example/Autoload.json.
-Storage needs readfile/writefile/isfolder/makefolder; listfiles lists saved names;
-delfile enables config deletion. Without filesystem support the UI still works.
-]]
 
 local Library =
     loadstring(game:HttpGet("https://raw.githubusercontent.com/rayanne28/dnr/main/Library.luau"))()
