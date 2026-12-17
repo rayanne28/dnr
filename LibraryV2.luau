@@ -47,7 +47,7 @@ return (function()
         Blue = { Color3.fromRGB(88, 164, 255), (Color3.fromRGB(66, 138, 230)) },
         Purple = { Color3.fromRGB(172, 108, 255), (Color3.fromRGB(146, 86, 228)) },
         Gold = { Color3.fromRGB(255, 202, 72), (Color3.fromRGB(228, 176, 50)) },
-        Cyan = { Color3.fromRGB(0, 230, 255), (Color3.fromRGB(0, 195, 220)) },
+        Cyan = { Color3.fromRGB(52, 196, 226), (Color3.fromRGB(40, 172, 202)) },
         BloxFruits = { Color3.fromRGB(0, 225, 255), (Color3.fromRGB(0, 185, 220)) },
         Haki = { Color3.fromRGB(255, 65, 95), (Color3.fromRGB(225, 45, 75)) },
     }
@@ -56,22 +56,25 @@ return (function()
     local white2 = accents[Settings.accent] or accents.White
     local flag2
     local theme = {
-        bg = Color3.fromRGB(4, 4, 5),
-        rail = Color3.fromRGB(8, 8, 10),
-        card = Color3.fromRGB(14, 14, 17),
-        lift = Color3.fromRGB(24, 24, 29),
-        fill = Color3.fromRGB(34, 34, 40),
-        line = Color3.fromRGB(46, 46, 54),
-        text = Color3.fromRGB(246, 246, 250),
-        dim = Color3.fromRGB(148, 148, 160),
-        mute = Color3.fromRGB(92, 92, 104),
+        -- One blue-black ramp matching the window's navy fade; each step is a
+        -- small, even jump so surfaces blend instead of contrasting hard.
+        bg = Color3.fromRGB(8, 10, 15),
+        rail = Color3.fromRGB(10, 12, 18),
+        card = Color3.fromRGB(13, 16, 23),
+        lift = Color3.fromRGB(18, 22, 31),
+        fill = Color3.fromRGB(25, 30, 41),
+        line = Color3.fromRGB(30, 36, 48),
+        text = Color3.fromRGB(230, 234, 242),
+        dim = Color3.fromRGB(138, 146, 162),
+        mute = Color3.fromRGB(88, 96, 112),
         accent = white[1],
         accentHover = white2[2],
         ink = Color3.fromRGB(6, 6, 8),
         good = Color3.fromRGB(125, 226, 150),
         bad = Color3.fromRGB(238, 112, 112),
-        glow = Color3.fromRGB(0, 225, 255),
-        glowSoft = Color3.fromRGB(90, 200, 255),
+        -- Softer cyan: used only for active states (checked, filled, selected).
+        glow = Color3.fromRGB(52, 196, 226),
+        glowSoft = Color3.fromRGB(96, 212, 236),
     }
 
     local fonts = {
@@ -523,9 +526,14 @@ return (function()
         Parent = v2,
     })
 
+    -- One dark-blue fade across the whole window, sidebar included.
     local t6 = table.pack(new("UIGradient", {
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(13, 13, 16), (Color3.fromRGB(2, 2, 3))),
+        Rotation = 35,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 17, 28)),
+            ColorSequenceKeypoint.new(0.55, Color3.fromRGB(10, 12, 18)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 9, 11)),
+        }),
     }))
     local parent = new("Frame", t5, { v, v2, table.unpack(t6, 1, t6.n) })
 
@@ -672,13 +680,13 @@ return (function()
     local obj2 = Random.new()
     local t11 = {}
 
-    for i = 1, 38 do
+    for i = 1, 14 do
         local int = obj2:NextInteger(1, 3)
 
         local f = new("Frame", {
             Size = UDim2.fromOffset(int, int),
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = obj2:NextNumber(0.45, 0.85),
+            BackgroundTransparency = obj2:NextNumber(0.75, 0.92),
             BorderSizePixel = 0,
             ZIndex = 60,
             Parent = parent2,
@@ -715,7 +723,8 @@ return (function()
         Name = "Sidebar",
         Size = UDim2.new(0, n5, 1, 0),
         BackgroundColor3 = theme.rail,
-        BackgroundTransparency = 0.25,
+        -- Transparent so the window's blue fade runs under the tabs too.
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Parent = parent,
     }, { Library.corner(10) })
@@ -815,7 +824,7 @@ return (function()
     }
 
     local v7 = Library.corner(7)
-    local t19 = table.pack((Library.glowStroke(1, 0.6)))
+    local t19 = table.pack(Library.stroke(theme.line, 0))
     local parent7 = new("Frame", t18, { v7, table.unpack(t19, 1, t19.n) })
 
     local t20 = new("Frame", {
@@ -890,7 +899,7 @@ return (function()
     }
 
     local v8 = Library.corner(6)
-    local v9 = Library.glowStroke(1, 0.55)
+    local v9 = Library.stroke(theme.line, 0)
     local t25 = table.pack(Library.pad(9, 9, 0, 0))
     local t26 = { v8, v9, table.unpack(t25, 1, t25.n) }
 
@@ -907,7 +916,7 @@ return (function()
         }
 
         local v6 = Library.corner(6)
-        local t32 = table.pack((Library.glowStroke(1, 0.55)))
+        local t32 = table.pack(Library.stroke(theme.line, 0))
         local t33 = { v6, table.unpack(t32, 1, t32.n) }
 
         local parent10 = new("TextButton", t31, t33)
@@ -959,10 +968,13 @@ return (function()
     local parent2 = fn3(-68, "min")
     local parent3 = fn3(-38, "x")
 
+    -- Content viewport stops 12px above the window's bottom edge, so cards
+    -- scroll out of view inside it instead of being chopped by the window.
     local parent10 = new("Frame", {
-        Size = UDim2.new(1, -n5, 1, -56),
+        Size = UDim2.new(1, -n5, 1, -(56 + 12)),
         Position = UDim2.fromOffset(n5, 56),
         BackgroundTransparency = 1,
+        ClipsDescendants = true,
         Parent = parent,
     })
 
@@ -1043,7 +1055,7 @@ return (function()
         Parent = obj,
     }
     local v12 = Library.corner(23)
-    local t32 = table.pack((Library.glowStroke(1.5, 0.25)))
+    local t32 = table.pack(Library.stroke(theme.line, 0))
     local t33 = { v12, table.unpack(t32, 1, t32.n) }
 
     local t34 = new("ImageButton", t31, t33)
@@ -1346,10 +1358,14 @@ return (function()
                 -- feature's own title kept readable, the reason underneath,
                 -- and a small cyan "LOCKED" pill on the right.
                 local Compact = State.Compact == true
+                -- Rows get an inset so the overlay sits inside the section card
+                -- with a gap between stacked locked rows; tabs fill their button.
+                local Inset = if Compact or not State.Row then 0 else 8
                 State.Overlay = new("TextButton", {
                     Name = "NeptuneLockOverlay",
-                    Size = UDim2.fromScale(1, 1),
-                    BackgroundColor3 = Color3.fromRGB(9, 11, 13),
+                    Size = UDim2.new(1, -Inset * 2, 1, -(if Inset > 0 then 6 else 0)),
+                    Position = UDim2.fromOffset(Inset, if Inset > 0 then 3 else 0),
+                    BackgroundColor3 = theme.lift,
                     BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     AutoButtonColor = false,
@@ -1367,7 +1383,7 @@ return (function()
                 local Badge = new("Frame", {
                     Size = UDim2.fromOffset(20, 20),
                     Position = UDim2.new(0, 8, 0.5, -10),
-                    BackgroundColor3 = theme.lift,
+                    BackgroundColor3 = theme.fill,
                     ZIndex = 101,
                     Parent = State.Overlay,
                 }, { Library.corner(5) })
@@ -1404,7 +1420,7 @@ return (function()
                 local Pill = new("Frame", {
                     Size = UDim2.fromOffset(54, 18),
                     Position = UDim2.new(1, -62, 0.5, -9),
-                    BackgroundColor3 = theme.lift,
+                    BackgroundColor3 = theme.card,
                     Visible = not Compact,
                     ZIndex = 101,
                     Parent = State.Overlay,
@@ -1448,7 +1464,7 @@ return (function()
                     -- Fade the glass in instead of snapping.
                     State.Overlay.BackgroundTransparency = 1
                     State.Stroke.Transparency = 1
-                    Library.tween(State.Overlay, 0.2, { BackgroundTransparency = 0.06 })
+                    Library.tween(State.Overlay, 0.2, { BackgroundTransparency = 0 })
                     Library.tween(State.Stroke, 0.2, { Transparency = 0.85 })
                 end
             end
@@ -1573,6 +1589,15 @@ return (function()
             cards = {},
             rows = {},
         }, Page)
+        -- AutomaticCanvasSize ignores bottom padding, so a last spacer keeps
+        -- the final card clear of the window's bottom edge.
+        new("Frame", {
+            Name = "BottomSpacer",
+            Size = UDim2.new(1, 0, 0, 6),
+            BackgroundTransparency = 1,
+            LayoutOrder = 1e6,
+            Parent = obj4.scroll,
+        })
         pages[#pages + 1] = obj4
         t37[obj4] = { btn = t40, lbl = lbl, ico = ico }
         AddLockTarget(obj4, t40, nil, v6).Compact = true
@@ -1904,7 +1929,7 @@ return (function()
         Parent = obj,
     }, {
         Library.corner(9),
-        Library.glowStroke(1, 0.45),
+        Library.stroke(theme.line, 0),
         Library.pad(10),
         new("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }),
     })
@@ -2520,7 +2545,7 @@ return (function()
         }
 
         local v17 = Library.corner(6)
-        local t43 = table.pack((Library.glowStroke(1, 0.5)))
+        local t43 = table.pack(Library.stroke(theme.line, 0))
         local t44 = { v17, table.unpack(t43, 1, t43.n) }
 
         local parent13 = new("TextButton", t42, t44)
@@ -2596,7 +2621,7 @@ return (function()
         }
 
         local v19 = Library.corner(5)
-        local v20 = Library.glowStroke(1, 0.5)
+        local v20 = Library.stroke(theme.line, 0)
         local t52 = { v19, v20, Library.pad(8, 8, 0, 0) }
 
         local obj4 = new("TextBox", t50, t52)
@@ -2887,16 +2912,15 @@ return (function()
             Parent = parent12,
         }
         local v14 = Library.corner(6)
-        local v15, InputGlow = Library.glowStroke(1, 0.5)
+        local v15 = Library.stroke(theme.line, 0)
         local t41 = table.pack(Library.pad(9, 9, 0, 0))
         local Textbox = new("TextBox", t40, { v14, v15, table.unpack(t41, 1, t41.n) })
+        -- Grey border at rest; cyan only while typing.
         Textbox.Focused:Connect(function()
-            InputGlow.Base = 0
-            v15.Thickness = 2
+            Library.tween(v15, 0.12, { Color = theme.glow })
         end)
         Textbox.FocusLost:Connect(function()
-            InputGlow.Base = 0.5
-            v15.Thickness = 1
+            Library.tween(v15, 0.12, { Color = theme.line })
         end)
         local LockState = BindLockTarget(Textbox, v13)
         LockState.Textbox = Textbox
@@ -2977,22 +3001,15 @@ return (function()
             ZIndex = 3,
             Parent = parent12,
         }, { Library.corner(6) })
-        local ButtonGlow, ButtonGlowEntry = Library.glowStroke(1.5, 0.3)
-        ButtonGlow.Parent = t40
-
         Library.themedBy(function()
             t40.BackgroundColor3 = theme.glow
         end)
 
         t40.MouseEnter:Connect(function()
-            ButtonGlowEntry.Base = 0
-            Library.tween(ButtonGlow, 0.1, { Thickness = 2.5 })
             Library.tween(t40, 0.1, { BackgroundColor3 = theme.glowSoft })
         end)
 
         t40.MouseLeave:Connect(function()
-            ButtonGlowEntry.Base = 0.3
-            Library.tween(ButtonGlow, 0.1, { Thickness = 1.5 })
             Library.tween(t40, 0.1, { BackgroundColor3 = theme.glow })
         end)
 
@@ -3103,9 +3120,9 @@ return (function()
         local t44 = {}
 
         for i, s2 in ipairs(t40) do
-            local t45 = { BackgroundColor3 = theme.bg, LayoutOrder = i, Parent = v13 }
+            local t45 = { BackgroundColor3 = theme.lift, LayoutOrder = i, Parent = v13 }
             local v14 = Library.corner(7)
-            local t46 = table.pack((Library.glowStroke(1, 0.65)))
+            local t46 = table.pack(Library.stroke(theme.line, 0))
             local parent12 = new("Frame", t45, { v14, table.unpack(t46, 1, t46.n) })
 
             Library.text({
@@ -3251,9 +3268,18 @@ return (function()
             Parent = Banner,
         })
         task.spawn(function()
+            -- Prefer the current API; the legacy call is only a fallback.
             local Ok, Info = pcall(function()
-                return MarketplaceService:GetProductInfo(game.PlaceId)
+                return MarketplaceService:GetProductInfoAsync(game.PlaceId, Enum.InfoType.Asset)
             end)
+            if not Ok then
+                Ok, Info = pcall(function()
+                    return MarketplaceService:GetProductInfo(game.PlaceId, Enum.InfoType.Asset)
+                end)
+            end
+            if Library.Unloaded then
+                return
+            end
             if Ok and type(Info) == "table" then
                 if not Options.GameName and Info.Name then
                     GameTitle.Text = Info.Name
@@ -3270,16 +3296,12 @@ return (function()
         local Player = new("Frame", {
             Name = "HomePlayer",
             Size = UDim2.new(1, 0, 0, 76),
-            -- White so the gradient below shows its exact colors.
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BackgroundColor3 = theme.card,
             LayoutOrder = Order(),
             Parent = self.scroll,
         }, {
             Library.corner(8),
-            Library.stroke(theme.line, 0.25),
-            new("UIGradient", {
-                Color = ColorSequence.new(theme.card, Color3.fromRGB(10, 30, 36)),
-            }),
+            Library.stroke(theme.line, 0),
         })
         local Avatar = new("ImageLabel", {
             Size = UDim2.fromOffset(52, 52),
@@ -3290,7 +3312,7 @@ return (function()
             Parent = Player,
         }, {
             new("UICorner", { CornerRadius = UDim.new(1, 0) }),
-            new("UIStroke", { Color = theme.glow, Thickness = 1.5, Transparency = 0.2 }),
+            new("UIStroke", { Color = theme.glow, Thickness = 1, Transparency = 0.35 }),
         })
         Library.glowBloom(Avatar, 6, 5, true)
         Library.text({
