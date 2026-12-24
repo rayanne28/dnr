@@ -3307,14 +3307,24 @@ return (function()
             LayoutOrder = Order(),
             Parent = self.scroll,
         }, { Library.corner(8), Library.stroke(theme.line, 0.25) })
-        new("ImageLabel", {
+        local BannerImage = new("ImageLabel", {
             Size = UDim2.fromScale(1, 1),
             BackgroundTransparency = 1,
-            Image = Options.Image or ("rbxthumb://type=Asset&id=" .. game.PlaceId .. "&w=768&h=432"),
+            Image = Options.Image or "",
             ScaleType = Enum.ScaleType.Crop,
             ImageTransparency = 0.15,
             Parent = Banner,
         }, { Library.corner(8) })
+        if not Options.Image then
+            -- The place itself often has no picture, so the game's own thumbnail is looked up.
+            task.spawn(function()
+                pcall(function()
+                    local Url = "https://thumbnails.roblox.com/v1/games/multiget/thumbnails?countPerUniverse=1&defaults=true&size=768x432&format=Png&universeIds="
+                    local Data = game:GetService("HttpService"):JSONDecode(game:HttpGet(Url .. game.GameId))
+                    BannerImage.Image = "rbxassetid://" .. Data.data[1].thumbnails[1].targetId
+                end)
+            end)
+        end
         new("Frame", {
             Size = UDim2.fromScale(1, 1),
             BackgroundColor3 = Color3.fromRGB(0, 0, 0),
@@ -3335,7 +3345,7 @@ return (function()
             Size = UDim2.fromOffset(34, 34),
             Position = UDim2.fromOffset(12, 12),
             BackgroundColor3 = theme.card,
-            Image = "",
+            Image = "rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150",
             ZIndex = 3,
             Parent = Banner,
         }, { Library.corner(7), Library.stroke(theme.line, 0) })
@@ -3376,9 +3386,6 @@ return (function()
             if Ok and type(Info) == "table" then
                 if not Options.GameName and Info.Name then
                     GameTitle.Text = Info.Name
-                end
-                if Info.IconImageAssetId and Info.IconImageAssetId ~= 0 then
-                    GameIcon.Image = "rbxassetid://" .. Info.IconImageAssetId
                 end
             elseif not Options.GameName then
                 GameTitle.Text = "Unknown game"
