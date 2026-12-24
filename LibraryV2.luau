@@ -1536,6 +1536,66 @@ return (function()
 
     Library.themedBy(RefreshLocks)
 
+    -- Groupboxes fill two columns on their own: left, right, left, right...
+    -- A groupbox alone on its row, or a small window, keeps the full width.
+    local Columns = {}
+
+    local function Arrange(Group)
+        local Space = Group.Scroll.AbsoluteSize.X - 28
+        local Split = #Group > 1 and Space >= 520
+        Group.Left.Size = UDim2.new(if Split then 0.5 else 1, if Split then -4 else 0, 0, 0)
+        for Index, Card in ipairs(Group) do
+            Card.inst.Parent = if Split and Index % 2 == 0 then Group.Right else Group.Left
+            local Width = if Split then Space / 2 - 4 else nil
+            if Card.width ~= Width then
+                Card.width = Width
+                for _, Fit in ipairs(Card.fits) do
+                    Fit(Width)
+                end
+            end
+        end
+    end
+
+    -- Full-width items call this, so the next groupbox starts on the left below them.
+    local function EndColumns(Scroll)
+        if Columns[Scroll] then
+            Columns[Scroll] = {}
+        end
+    end
+
+    local function AddToColumns(Page, Card)
+        local Group = Columns[Page.scroll]
+        if not Group then
+            return -- The script gave the page its own container.
+        end
+        if not Group.Left then
+            Group.Scroll = Page.scroll
+            local Body = new("Frame", {
+                Name = "Columns",
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                LayoutOrder = Page.n,
+                Parent = Page.scroll,
+            })
+            for _, Side in ipairs({ "Left", "Right" }) do
+                Group[Side] = new("Frame", {
+                    Name = Side,
+                    Size = UDim2.new(0.5, -4, 0, 0),
+                    Position = if Side == "Right" then UDim2.new(0.5, 4, 0, 0) else UDim2.new(),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    Parent = Body,
+                }, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+            end
+            Page.scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                Arrange(Group)
+            end)
+        end
+        Group[#Group + 1] = Card
+        Arrange(Group)
+    end
+
     function Library.page(v6, subtitle, s2)
         lorder += 1
         local t40 = new("TextButton", {
@@ -1598,6 +1658,7 @@ return (function()
             LayoutOrder = 1e6,
             Parent = obj4.scroll,
         })
+        Columns[obj4.scroll] = {}
         pages[#pages + 1] = obj4
         t37[obj4] = { btn = t40, lbl = lbl, ico = ico }
         AddLockTarget(obj4, t40, nil, v6).Compact = true
@@ -1794,9 +1855,10 @@ return (function()
             Parent = parent12,
         })
 
-        local card = { inst = v15, rows = {}, n = 0, title = s2:lower() }
+        local card = { inst = v15, rows = {}, fits = {}, n = 0, title = s2:lower() }
         self.cards[#self.cards + 1] = card
         self.card = card
+        AddToColumns(self, card)
         AddLockTarget(card, parent12, self, s2)
         return card
     end
@@ -1833,7 +1895,7 @@ return (function()
 
         local text2 = Library.text
         local n7 = if s2 then 8 else (n - 15) / 2
-        text2({
+        local Title = text2({
             Size = UDim2.new(1, -(n6 + 30), 0, 15),
             Position = UDim2.fromOffset(14, n7),
             Text = text,
@@ -1844,8 +1906,9 @@ return (function()
             Parent = t40,
         })
 
+        local Note
         if s2 then
-            Library.text({
+            Note = Library.text({
                 Size = UDim2.new(1, -(n6 + 30), 0, 14),
                 Position = UDim2.new(0, 14, 0, 25),
                 Text = s2,
@@ -1864,6 +1927,33 @@ return (function()
             BackgroundTransparency = 1,
             Parent = t40,
         })
+        -- In a narrow column wide controls sit under their label and long descriptions wrap.
+        local function Fit(Width)
+            local Under = Width ~= nil and Width - n6 < 160
+            local Side = if Under then 28 else n6 + 30
+            local High = if flag then 32 else 26
+            local Extra = 0
+            Title.Size = UDim2.new(1, -Side, 0, 15)
+            if Note then
+                if Width then
+                    local Bounds = Vector2.new(Width - Side - 2, 1000)
+                    local Text = game:GetService("TextService"):GetTextSize(s2, 11, fonts.body, Bounds)
+                    Extra = math.max(math.ceil(Text.Y) - 14, 0)
+                end
+                Note.TextWrapped = Width ~= nil
+                Note.Size = UDim2.new(1, -Side, 0, 14 + Extra)
+            end
+            t40.Size = UDim2.new(1, 0, 0, (if s2 then n2 else n) + Extra + (if Under then High + 8 else 0))
+            v6.AnchorPoint = Vector2.new(1, if Under then 1 else 0.5)
+            v6.Position = if Under then UDim2.new(1, -14, 1, -8) else UDim2.new(1, -12, 0.5, 0)
+            v6.Size = if Under then UDim2.new(1, -28, 0, High) else UDim2.fromOffset(n6, High)
+        end
+        if card.fits then
+            table.insert(card.fits, Fit)
+            if card.width then
+                Fit(card.width)
+            end
+        end
         local t41 = { inst = t40, q = (text .. " " .. (s2 or "")):lower(), card = card }
         card.rows[#card.rows + 1] = t41
         local State = AddLockTarget(t40, t40, card, text)
@@ -3079,6 +3169,7 @@ return (function()
     function Page:Tiles(t40, Options)
         local card
         if Options and Options.Standalone then
+            EndColumns(self.scroll)
             self.n += 1
             card = {
                 inst = new("Frame", {
@@ -3191,6 +3282,7 @@ return (function()
     --   Image     banner image (default: the place thumbnail)
     --   Subtitle  small text under the game name
     --   Badge     text in the pill under the player name (default: "MEMBER")
+    --   Discord   invite code for the Join button (default: the Neptune server)
     --   ExtraTitle / Extra  a second tile section with your own stat names
     function Page:LoadHome(Options)
         if self.HomeView then
@@ -3200,6 +3292,7 @@ return (function()
         local MarketplaceService = game:GetService("MarketplaceService")
         local StartedAt = os.clock()
 
+        EndColumns(self.scroll)
         local function Order()
             self.n += 1
             return self.n
@@ -3385,6 +3478,78 @@ return (function()
         end
         InfoLine("Account age", tostring(LocalPlayer.AccountAge) .. " days", 10)
         InfoLine("Status", "Active", 40, theme.glow)
+
+        -- Discord tile. The button copies the invite and opens it in the Discord app if it is running.
+        local Invite = Options.Discord or "neptune-hub"
+        local Discord = new("Frame", {
+            Name = "HomeDiscord",
+            Size = UDim2.new(1, 0, 0, 50),
+            BackgroundColor3 = theme.card,
+            LayoutOrder = Order(),
+            Parent = self.scroll,
+        }, { Library.corner(8), Library.stroke(theme.line, 0) })
+        new("ImageLabel", {
+            Size = UDim2.fromOffset(20, 20),
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            Image = "rbxassetid://10367063073",
+            ScaleType = Enum.ScaleType.Fit,
+            Parent = new("Frame", {
+                Name = "Icon",
+                Size = UDim2.fromOffset(30, 30),
+                Position = UDim2.fromOffset(12, 10),
+                BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+                Parent = Discord,
+            }, { Library.corner(7) }),
+        })
+        for Index, Line in ipairs({ "Discord", "Updates and support" }) do
+            Library.text({
+                Size = UDim2.new(1, -170, 0, 15),
+                Position = UDim2.fromOffset(52, if Index == 1 then 10 else 26),
+                Text = Line,
+                Font = if Index == 1 then fonts.mid else fonts.body,
+                TextSize = if Index == 1 then 13 else 11,
+                TextColor3 = if Index == 1 then theme.text else theme.dim,
+                Parent = Discord,
+            })
+        end
+        local Join = new("TextButton", {
+            Name = "Join",
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(90, if flag then 32 else 26),
+            BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+            Text = "Join",
+            Font = fonts.mid,
+            TextSize = 12,
+            TextColor3 = Color3.new(1, 1, 1),
+            Parent = Discord,
+        }, { Library.corner(6) })
+        Join.Activated:Connect(function()
+            local Link = "https://discord.gg/" .. Invite
+            local Copied = pcall(function()
+                (setclipboard or toclipboard)(Link)
+            end)
+            Library.notify("Discord", if Copied then "Invite copied. Check your Discord app" else Link)
+            local HttpService = game:GetService("HttpService")
+            local Request = request or http_request or (syn and syn.request)
+            for Port = 6463, 6472 do -- The Discord app listens on one of these.
+                local Ok, Response = pcall(Request, {
+                    Url = "http://127.0.0.1:" .. Port .. "/rpc?v=1",
+                    Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json", Origin = "https://discord.com" },
+                    Body = HttpService:JSONEncode({
+                        cmd = "INVITE_BROWSER",
+                        nonce = HttpService:GenerateGUID(false),
+                        args = { code = Invite },
+                    }),
+                })
+                if Ok and type(Response) == "table" and (Response.StatusCode or 0) > 0 then
+                    break -- It answers once the invite popup is accepted or closed.
+                end
+            end
+        end)
 
         -- 3. Session tiles with live values.
         self.card = nil
