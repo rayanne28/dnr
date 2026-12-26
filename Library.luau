@@ -47,7 +47,7 @@ return (function()
         Blue = { Color3.fromRGB(88, 164, 255), (Color3.fromRGB(66, 138, 230)) },
         Purple = { Color3.fromRGB(172, 108, 255), (Color3.fromRGB(146, 86, 228)) },
         Gold = { Color3.fromRGB(255, 202, 72), (Color3.fromRGB(228, 176, 50)) },
-        Cyan = { Color3.fromRGB(0, 230, 255), (Color3.fromRGB(0, 195, 220)) },
+        Cyan = { Color3.fromRGB(52, 196, 226), (Color3.fromRGB(40, 172, 202)) },
         BloxFruits = { Color3.fromRGB(0, 225, 255), (Color3.fromRGB(0, 185, 220)) },
         Haki = { Color3.fromRGB(255, 65, 95), (Color3.fromRGB(225, 45, 75)) },
     }
@@ -56,20 +56,25 @@ return (function()
     local white2 = accents[Settings.accent] or accents.White
     local flag2
     local theme = {
-        bg = Color3.fromRGB(4, 4, 5),
-        rail = Color3.fromRGB(8, 8, 10),
-        card = Color3.fromRGB(14, 14, 17),
-        lift = Color3.fromRGB(24, 24, 29),
-        fill = Color3.fromRGB(34, 34, 40),
-        line = Color3.fromRGB(46, 46, 54),
-        text = Color3.fromRGB(246, 246, 250),
-        dim = Color3.fromRGB(148, 148, 160),
-        mute = Color3.fromRGB(92, 92, 104),
+        -- One blue-black ramp matching the window's navy fade; each step is a
+        -- small, even jump so surfaces blend instead of contrasting hard.
+        bg = Color3.fromRGB(8, 10, 15),
+        rail = Color3.fromRGB(10, 12, 18),
+        card = Color3.fromRGB(13, 16, 23),
+        lift = Color3.fromRGB(18, 22, 31),
+        fill = Color3.fromRGB(25, 30, 41),
+        line = Color3.fromRGB(30, 36, 48),
+        text = Color3.fromRGB(230, 234, 242),
+        dim = Color3.fromRGB(138, 146, 162),
+        mute = Color3.fromRGB(88, 96, 112),
         accent = white[1],
         accentHover = white2[2],
         ink = Color3.fromRGB(6, 6, 8),
         good = Color3.fromRGB(125, 226, 150),
         bad = Color3.fromRGB(238, 112, 112),
+        -- Softer cyan: used only for active states (checked, filled, selected).
+        glow = Color3.fromRGB(52, 196, 226),
+        glowSoft = Color3.fromRGB(96, 212, 236),
     }
 
     local fonts = {
@@ -171,6 +176,71 @@ return (function()
         TweenService:Create(v, TweenInfo.new(n3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), t5):Play()
     end
 
+    -- Cyan glow helpers. Every glow stroke registered here pulses together.
+    Library.glowStrokes = {}
+    Library.glowEnabled = true
+
+    -- Full glow: the element's own fill shines cyan and pulses brighter.
+    -- Active can be a boolean field or toggled later (Entry.Active = false).
+    Library.glowFills = {}
+
+    function Library.glowFill(Target)
+        local Entry = { Target = Target, Active = true }
+        Library.glowFills[#Library.glowFills + 1] = Entry
+        return Entry
+    end
+
+    -- Bloom: soft cyan light spreading out around an element.
+    -- Built from stacked rounded frames behind the target (no image assets).
+    -- The layers are siblings of the target so they render underneath it,
+    -- and they follow its position and size every frame.
+    Library.glowBlooms = {}
+
+    function Library.glowBloom(Target, Spread, Layers, Static, Corner)
+        Spread = Spread or 8
+        Layers = Layers or 5
+        local Container = new("Frame", {
+            Name = "GlowBloom",
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(0, 0),
+            ZIndex = math.max(Target.ZIndex - 1, 0),
+            Parent = Target.Parent,
+        })
+        local Rings = {}
+        for i = 1, Layers do
+            local Ring = new("Frame", {
+                BackgroundColor3 = theme.glow,
+                BackgroundTransparency = 1,
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5),
+                ZIndex = Container.ZIndex,
+                Parent = Container,
+            })
+            local RingCorner = new("UICorner", { CornerRadius = UDim.new(1, 0), Parent = Ring })
+            Rings[i] = { Frame = Ring, Grow = Spread * i / Layers, Corner = RingCorner }
+        end
+        local Entry = { Target = Target, Container = Container, Rings = Rings, Active = true, Static = Static, Corner = Corner }
+        Library.glowBlooms[#Library.glowBlooms + 1] = Entry
+        return Entry
+    end
+
+    -- Turn the whole cyan glow theme on or off at runtime.
+    function Library.setGlow(Enabled)
+        Library.glowEnabled = Enabled ~= false
+    end
+
+    function Library.glowStroke(Thickness, Transparency)
+        local Stroke = new("UIStroke", {
+            Color = theme.glow,
+            Thickness = Thickness or 1.5,
+            Transparency = Transparency or 0.35,
+            ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        })
+        local Entry = { Stroke = Stroke, Base = Transparency or 0.35, Active = true }
+        Library.glowStrokes[#Library.glowStrokes + 1] = Entry
+        return Stroke, Entry
+    end
+
     function Library.pad(n3, n4, n5, n6)
         local n7 = n5
         local new2 = UDim.new
@@ -196,6 +266,51 @@ return (function()
         t5.BackgroundTransparency = 1
         t5.TextXAlignment = t5.TextXAlignment or Enum.TextXAlignment.Left
         return new("TextLabel", t5)
+    end
+
+    -- "pack:name" icons, such as "lucide:house", come from Molto (github.com/notpoiu/Molto).
+    -- Molto is fetched only when the first one is used; icons load one by one in the background.
+    local LoadIcon
+    do
+        local Queue, Molto = {}, nil
+        function LoadIcon(Holder, Pack, Name, Color)
+            local Image = new("ImageLabel", {
+                Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1,
+                ImageColor3 = Color,
+                Parent = Holder,
+            })
+            table.insert(Queue, { Holder = Holder, Image = Image, Pack = Pack, Name = Name })
+            if #Queue > 1 then
+                return
+            end
+            task.defer(function()
+                while Queue[1] and not Library.Unloaded do
+                    local Icon = Queue[1]
+                    local Ok, Error = pcall(function()
+                        if Molto == nil then
+                            Molto = false
+                            Molto = loadstring(game:HttpGet("https://molto.pages.dev/source.lua"))()
+                        end
+                        assert(Molto, "Molto did not load")
+                        local Asset = assert(Molto.GetAsset(Icon.Name, Icon.Pack), "unknown icon")
+                        SetIdentity()
+                        Icon.Image.ImageRectSize = Asset.ImageRectSize
+                        Icon.Image.ImageRectOffset = Asset.ImageRectOffset
+                        Icon.Image.Image = Asset.Url
+                        for _, Drawn in ipairs(Icon.Holder:GetChildren()) do
+                            if Drawn ~= Icon.Image then
+                                Drawn:Destroy()
+                            end
+                        end
+                    end)
+                    if not Ok then
+                        warn("[Neptune UI] Icon " .. Icon.Pack .. ":" .. Icon.Name .. ": " .. tostring(Error))
+                    end
+                    table.remove(Queue, 1)
+                end
+            end)
+        end
     end
 
     function Library.icon(parent, s, v, v2)
@@ -235,6 +350,12 @@ return (function()
             local t7 = { v3, table.unpack(t6, 1, t6.n) }
 
             new("Frame", t5, t7)
+        end
+
+        -- The plain icon at the end stays visible until the real one has loaded.
+        local Pack, Name = tostring(s):match("^(%w+):(.+)$")
+        if Pack then
+            LoadIcon(parent2, Pack, Name, v)
         end
 
         if s == "lock" then
@@ -301,6 +422,8 @@ return (function()
         for _, desc in ipairs(obj:GetDescendants()) do
             if desc:IsA("UIStroke") then
                 desc.Color = v
+            elseif desc:IsA("ImageLabel") then
+                desc.ImageColor3 = v
             elseif desc:IsA("Frame") then
                 if desc.BackgroundTransparency < 1 then
                     desc.BackgroundColor3 = v
@@ -424,9 +547,9 @@ return (function()
     end
 
     local vsize = workspace.CurrentCamera.ViewportSize
-    local n3 = math.floor(math.clamp(vsize.X - 24, 360, 660))
-    local n4 = math.floor(math.clamp(vsize.Y - 90, 300, 440))
-    local n5 = math.floor(math.clamp(n3 * 0.28, 112, 156))
+    local n3 = math.floor(math.clamp(vsize.X - 24, 360, 780))
+    local n4 = math.floor(math.clamp(vsize.Y - 90, 300, 520))
+    local n5 = math.floor(math.clamp(n3 * 0.24, 112, 176))
 
     local t5 = {
         Name = "Window",
@@ -438,18 +561,153 @@ return (function()
     }
 
     local v = Library.corner(10)
-    local v2 = Library.stroke(theme.line, 0.2)
+    local v2 = new("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255),
+        Thickness = 1.5,
+        Transparency = 0,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    })
+    -- Running light: a bright cyan streak that travels around the border.
+    local BorderGradient = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 60, 90)),
+            ColorSequenceKeypoint.new(0.4, Color3.fromRGB(0, 140, 200)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(180, 250, 255)),
+            ColorSequenceKeypoint.new(0.6, Color3.fromRGB(0, 140, 200)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 60, 90)),
+        }),
+        Parent = v2,
+    })
 
+    -- One dark-blue fade across the whole window, sidebar included.
     local t6 = table.pack(new("UIGradient", {
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(13, 13, 16), (Color3.fromRGB(2, 2, 3))),
+        Rotation = 35,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 17, 28)),
+            ColorSequenceKeypoint.new(0.55, Color3.fromRGB(10, 12, 18)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(9, 9, 11)),
+        }),
     }))
     local parent = new("Frame", t5, { v, v2, table.unpack(t6, 1, t6.n) })
+
+    -- Soft outer halo. It sits behind the window (which clips its children)
+    -- and follows the window's position, size and visibility every frame.
+    local Halo = new("Frame", {
+        Name = "GlowHalo",
+        Size = parent.Size,
+        Position = parent.Position,
+        AnchorPoint = parent.AnchorPoint,
+        BackgroundTransparency = 1,
+        ZIndex = 0,
+        Parent = obj,
+    }, { Library.corner(12) })
+    local HaloStroke = new("UIStroke", {
+        Color = Color3.fromRGB(255, 255, 255),
+        Thickness = 3,
+        Transparency = 0.7,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Parent = Halo,
+    })
+    local HaloGradient = new("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 40, 70)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 225, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 40, 70)),
+        }),
+        Parent = HaloStroke,
+    })
+
+    TrackConnection(RunService.RenderStepped:Connect(function()
+        Halo.Visible = parent.Visible and Library.glowEnabled
+        v2.Enabled = true
+        BorderGradient.Enabled = Library.glowEnabled
+        v2.Color = if Library.glowEnabled then Color3.fromRGB(255, 255, 255) else theme.line
+        if not parent.Visible then
+            return
+        end
+        Halo.Position = parent.Position
+        Halo.Size = parent.Size
+        Halo.AnchorPoint = parent.AnchorPoint
+
+        local now = os.clock()
+        local Rotation = (now * 90) % 360
+        BorderGradient.Rotation = Rotation
+        HaloGradient.Rotation = Rotation
+        local Pulse = (math.sin(now * 2.4) + 1) / 2
+        HaloStroke.Thickness = 2 + Pulse * 1.5
+        HaloStroke.Transparency = 0.6 + (1 - Pulse) * 0.25
+
+        -- Pulse every full-glow fill between cyan and a bright cyan-white.
+        local Fills = Library.glowFills
+        local Bright = Color3.fromRGB(170, 248, 255)
+        for i = #Fills, 1, -1 do
+            local Entry = Fills[i]
+            if not Entry.Target.Parent then
+                table.remove(Fills, i)
+            elseif Entry.Active then
+                Entry.Target.BackgroundColor3 = if Library.glowEnabled
+                    then theme.glow:Lerp(Bright, Pulse * 0.55)
+                    else theme.glow
+            end
+        end
+
+        -- Move and pulse every bloom around its target.
+        local Blooms = Library.glowBlooms
+        for i = #Blooms, 1, -1 do
+            local Entry = Blooms[i]
+            local Target, Container = Entry.Target, Entry.Container
+            if not Target.Parent or not Container.Parent then
+                Container:Destroy()
+                table.remove(Blooms, i)
+            else
+                local Shown = Entry.Active and Library.glowEnabled and Target.Visible
+                Container.Visible = Shown
+                if Shown then
+                    local Offset = Target.AbsolutePosition - Container.Parent.AbsolutePosition
+                    local Size = Target.AbsoluteSize
+                    Container.Position = UDim2.fromOffset(Offset.X, Offset.Y)
+                    Container.Size = UDim2.fromOffset(Size.X, Size.Y)
+                    local Count = #Entry.Rings
+                    -- Static blooms ignore the pulse so they stay calm.
+                    local Wave = if Entry.Static then 0.5 else Pulse
+                    for Index, Ring in ipairs(Entry.Rings) do
+                        local Grow = Ring.Grow * (0.85 + Wave * 0.3)
+                        Ring.Frame.Size = UDim2.new(1, Grow * 2, 1, Grow * 2)
+                        if Entry.Corner then
+                            -- Rounded-square targets keep their shape as the glow spreads.
+                            Ring.Corner.CornerRadius = UDim.new(0, Entry.Corner + Grow)
+                        end
+                        Ring.Frame.BackgroundColor3 = theme.glow
+                        -- Inner rings are brighter, outer rings fade out.
+                        Ring.Frame.BackgroundTransparency = if Entry.Static
+                            then 0.86 + 0.12 * (Index / Count)
+                            else 0.7 + 0.28 * (Index / Count) - Wave * 0.08
+                    end
+                end
+            end
+        end
+
+        -- Pulse every registered glow. Drop strokes whose control was destroyed.
+        local Strokes = Library.glowStrokes
+        for i = #Strokes, 1, -1 do
+            local Entry = Strokes[i]
+            if not Entry.Stroke.Parent then
+                table.remove(Strokes, i)
+            elseif not Library.glowEnabled then
+                Entry.Stroke.Enabled = false
+            else
+                Entry.Stroke.Enabled = true
+                if Entry.Active then
+                    Entry.Stroke.Transparency = math.clamp(Entry.Base + (1 - Pulse) * 0.3, 0, 1)
+                end
+            end
+        end
+    end))
 
     local t7 = {
         Size = UDim2.new(1, -20, 0, 2),
         Position = UDim2.new(0, 10, 0, 0),
-        BackgroundColor3 = theme.accent,
+        BackgroundColor3 = theme.glow,
         BorderSizePixel = 0,
         ZIndex = 10,
         Parent = parent,
@@ -465,7 +723,7 @@ return (function()
     local t10 = new("Frame", t7, { v3, table.unpack(t9, 1, t9.n) })
 
     Library.themedBy(function()
-        t10.BackgroundColor3 = theme.accent
+        t10.BackgroundColor3 = theme.glow
     end)
 
     local parent2 = new(
@@ -475,13 +733,13 @@ return (function()
     local obj2 = Random.new()
     local t11 = {}
 
-    for i = 1, 38 do
+    for i = 1, 14 do
         local int = obj2:NextInteger(1, 3)
 
         local f = new("Frame", {
             Size = UDim2.fromOffset(int, int),
             BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = obj2:NextNumber(0.45, 0.85),
+            BackgroundTransparency = obj2:NextNumber(0.75, 0.92),
             BorderSizePixel = 0,
             ZIndex = 60,
             Parent = parent2,
@@ -518,7 +776,8 @@ return (function()
         Name = "Sidebar",
         Size = UDim2.new(0, n5, 1, 0),
         BackgroundColor3 = theme.rail,
-        BackgroundTransparency = 0.25,
+        -- Transparent so the window's blue fade runs under the tabs too.
+        BackgroundTransparency = 1,
         BorderSizePixel = 0,
         Parent = parent,
     }, { Library.corner(10) })
@@ -594,8 +853,8 @@ return (function()
     })
 
     local t15 = {
-        Size = UDim2.new(1, 0, 1, -104),
-        Position = UDim2.new(0, 0, 0, 58),
+        Size = UDim2.new(1, 0, 1, -116),
+        Position = UDim2.new(0, 0, 0, 70),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 0,
@@ -618,7 +877,7 @@ return (function()
     }
 
     local v7 = Library.corner(7)
-    local t19 = table.pack(Library.stroke(theme.line, 0.4))
+    local t19 = table.pack(Library.stroke(theme.line, 0))
     local parent7 = new("Frame", t18, { v7, table.unpack(t19, 1, t19.n) })
 
     local t20 = new("Frame", {
@@ -693,7 +952,7 @@ return (function()
     }
 
     local v8 = Library.corner(6)
-    local v9 = Library.stroke(theme.line, 0.3)
+    local v9 = Library.stroke(theme.line, 0)
     local t25 = table.pack(Library.pad(9, 9, 0, 0))
     local t26 = { v8, v9, table.unpack(t25, 1, t25.n) }
 
@@ -710,7 +969,7 @@ return (function()
         }
 
         local v6 = Library.corner(6)
-        local t32 = table.pack(Library.stroke(theme.line, 0.3))
+        local t32 = table.pack(Library.stroke(theme.line, 0))
         local t33 = { v6, table.unpack(t32, 1, t32.n) }
 
         local parent10 = new("TextButton", t31, t33)
@@ -762,10 +1021,13 @@ return (function()
     local parent2 = fn3(-68, "min")
     local parent3 = fn3(-38, "x")
 
+    -- Content viewport stops 12px above the window's bottom edge, so cards
+    -- scroll out of view inside it instead of being chopped by the window.
     local parent10 = new("Frame", {
-        Size = UDim2.new(1, -n5, 1, -56),
+        Size = UDim2.new(1, -n5, 1, -(56 + 12)),
         Position = UDim2.fromOffset(n5, 56),
         BackgroundTransparency = 1,
+        ClipsDescendants = true,
         Parent = parent,
     })
 
@@ -846,7 +1108,7 @@ return (function()
         Parent = obj,
     }
     local v12 = Library.corner(23)
-    local t32 = table.pack(Library.stroke(theme.line, 0.1))
+    local t32 = table.pack(Library.stroke(theme.line, 0))
     local t33 = { v12, table.unpack(t32, 1, t32.n) }
 
     local t34 = new("ImageButton", t31, t33)
@@ -914,92 +1176,133 @@ return (function()
 
     local parent11 = new("Frame", t35, t36)
 
-    function Library.notify(s2, s3)
+    -- Modern toast: dark card, cyan dot with a soft static glow, title and
+    -- message, and a thin cyan bar that drains while the toast is shown.
+    -- The layout slot grows and shrinks smoothly so stacked toasts glide.
+    -- Click a toast to dismiss it early. Duration is optional (seconds).
+    function Library.notify(s2, s3, Duration)
         SetIdentity()
+        Duration = tonumber(Duration) or 4
 
-        local parent12 = new("Frame", {
+        local Slot = new("Frame", {
             Size = UDim2.new(1, 0, 0, 0),
-            AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
             Parent = parent11,
         })
 
-        local t37 = {
+        local Toast = new("CanvasGroup", {
             Size = UDim2.new(1, 0, 0, 0),
-            Position = UDim2.fromOffset(24, 0),
+            Position = UDim2.fromOffset(40, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundColor3 = theme.card,
-            BackgroundTransparency = 0,
             GroupTransparency = 1,
-            Parent = parent12,
-        }
+            Parent = Slot,
+        }, { Library.corner(8), Library.stroke(theme.line, 0.1) })
+        local Scale = new("UIScale", { Scale = 0.96, Parent = Toast })
 
-        local v6 = Library.corner(9)
-        local t38 = table.pack(Library.stroke(theme.line, 0.15))
-        local t39 = { v6, table.unpack(t38, 1, t38.n) }
+        local Dot = new("Frame", {
+            Size = UDim2.fromOffset(8, 8),
+            Position = UDim2.fromOffset(14, 15),
+            BackgroundColor3 = theme.glow,
+            ZIndex = 3,
+            Parent = Toast,
+        }, { new("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+        Library.glowBloom(Dot, 5, 4, true)
 
-        -- Fade the entire toast together, including its text, border and accent.
-        -- Animate inside the layout slot so stacking does not fight the slide.
-        local parent13 = new("CanvasGroup", t37, t39)
-
-        new("Frame", {
-            Size = UDim2.new(0, 3, 1, -8),
-            Position = UDim2.new(0, 0, 0, 4),
-            BackgroundColor3 = theme.accent,
-            BackgroundTransparency = 0,
-            Parent = parent13,
-        }, { Library.corner(3) })
-
-        local t40 = {
-            Size = UDim2.new(1, -20, 0, 0),
-            Position = UDim2.new(0, 14, 0, 0),
+        local Body = new("Frame", {
+            Size = UDim2.new(1, -44, 0, 0),
+            Position = UDim2.fromOffset(32, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
             BackgroundTransparency = 1,
-            Parent = parent13,
-        }
+            Parent = Toast,
+        }, {
+            new("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }),
+            Library.pad(0, 0, 10, 13),
+        })
 
-        local v14 = new("UIListLayout", { Padding = UDim.new(0, 2) })
-        local v15 = Library.pad(0, 8, 9, 9)
-
-        local v16 = Library.text({
+        Library.text({
             Size = UDim2.new(1, 0, 0, 15),
             Text = tostring(s2),
             Font = fonts.mid,
             TextSize = 13,
             TextColor3 = theme.text,
+            LayoutOrder = 1,
+            Parent = Body,
         })
-
-        local t41 = table.pack(Library.text({
+        Library.text({
             Size = UDim2.new(1, 0, 0, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
-            Text = tostring(s3),
+            Text = tostring(s3 or ""),
             Font = fonts.body,
             TextSize = 12,
             TextWrapped = true,
             TextColor3 = theme.dim,
-        }))
-        local t42 = { v14, v15, v16, table.unpack(t41, 1, t41.n) }
+            LayoutOrder = 2,
+            Parent = Body,
+        })
 
-        new("Frame", t40, t42)
-        TweenService
-            :Create(parent13, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
-                Position = UDim2.fromOffset(0, 0),
-                GroupTransparency = 0,
-            })
-            :Play()
+        -- Thin progress bar along the bottom edge.
+        local Track = new("Frame", {
+            Size = UDim2.new(1, -24, 0, 2),
+            Position = UDim2.new(0, 12, 1, -5),
+            BackgroundColor3 = theme.fill,
+            ZIndex = 3,
+            Parent = Toast,
+        }, { Library.corner(1) })
+        local Bar = new("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = theme.glow,
+            BackgroundTransparency = 0.15,
+            ZIndex = 4,
+            Parent = Track,
+        }, { Library.corner(1) })
 
-        task.delay(3.8, function()
-            if not parent12.Parent then
+        local Closing = false
+        local function Close()
+            if Closing or not Slot.Parent then
                 return
             end
-            TweenService
-                :Create(parent13, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-                    Position = UDim2.fromOffset(16, 0),
-                    GroupTransparency = 1,
-                })
-                :Play()
+            Closing = true
+            local Out = TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+            TweenService:Create(Toast, Out, { Position = UDim2.fromOffset(40, 0), GroupTransparency = 1 }):Play()
+            TweenService:Create(Scale, Out, { Scale = 0.96 }):Play()
             task.wait(0.22)
-            parent12:Destroy()
+            -- Collapse the slot so the toasts above glide down into place.
+            local Collapse = TweenService:Create(
+                Slot,
+                TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+                { Size = UDim2.new(1, 0, 0, 0) }
+            )
+            Collapse:Play()
+            Collapse.Completed:Wait()
+            Slot:Destroy()
+        end
+
+        local Hit = new("TextButton", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Text = "",
+            ZIndex = 10,
+            Parent = Toast,
+        })
+        Hit.Activated:Connect(function()
+            task.spawn(Close)
+        end)
+
+        -- Animate on a separate thread so notify() never yields its caller.
+        task.spawn(function()
+            -- Wait one frame so AutomaticSize has measured the toast.
+            RunService.Heartbeat:Wait()
+            local Height = math.max(Toast.AbsoluteSize.Y / Scale.Scale, 40)
+
+            local Smooth = TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+            TweenService:Create(Slot, Smooth, { Size = UDim2.new(1, 0, 0, Height) }):Play()
+            TweenService:Create(Toast, Smooth, { Position = UDim2.fromOffset(0, 0), GroupTransparency = 0 }):Play()
+            TweenService:Create(Scale, Smooth, { Scale = 1 }):Play()
+            TweenService
+                :Create(Bar, TweenInfo.new(Duration, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) })
+                :Play()
+            task.delay(Duration, Close)
         end)
     end
 
@@ -1104,40 +1407,119 @@ return (function()
         for _, State in ipairs(LockStates) do
             local Locked = LockedState(State)
             if Locked and not State.Overlay then
+                -- Modern lock overlay: dark glass over the feature with the
+                -- feature's own title kept readable, the reason underneath,
+                -- and a small cyan "LOCKED" pill on the right.
+                local Compact = State.Compact == true
+                -- Rows get an inset so the overlay sits inside the section card
+                -- with a gap between stacked locked rows; tabs fill their button.
+                local Inset = if Compact or not State.Row then 0 else 8
                 State.Overlay = new("TextButton", {
                     Name = "NeptuneLockOverlay",
-                    Size = UDim2.fromScale(1, 1),
-                    BackgroundColor3 = theme.card,
-                    BackgroundTransparency = 0.12,
+                    Size = UDim2.new(1, -Inset * 2, 1, -(if Inset > 0 then 6 else 0)),
+                    Position = UDim2.fromOffset(Inset, if Inset > 0 then 3 else 0),
+                    BackgroundColor3 = theme.lift,
+                    BackgroundTransparency = 1,
                     BorderSizePixel = 0,
                     AutoButtonColor = false,
                     Text = "",
                     ZIndex = 100,
                     Parent = State.Frame,
                 }, { Library.corner(6) })
-                State.Icon = Library.icon(State.Overlay, "lock", theme.dim, UDim2.new(0, 12, 0.5, -7))
+                State.Stroke = new("UIStroke", {
+                    Color = theme.glow,
+                    Thickness = 1,
+                    Transparency = 1,
+                    ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                    Parent = State.Overlay,
+                })
+                local Badge = new("Frame", {
+                    Size = UDim2.fromOffset(20, 20),
+                    Position = UDim2.new(0, 8, 0.5, -10),
+                    BackgroundColor3 = theme.fill,
+                    ZIndex = 101,
+                    Parent = State.Overlay,
+                }, { Library.corner(5) })
+                State.Icon = Library.icon(Badge, "lock", theme.glow, UDim2.new(0.5, -6, 0.5, -7))
+                for _, Desc in ipairs(Badge:GetDescendants()) do
+                    if Desc:IsA("GuiObject") then
+                        Desc.ZIndex = 102
+                    end
+                end
+                local Right = if Compact then 8 else 70
                 State.Label = Library.text({
-                    Size = UDim2.new(1, -46, 1, 0),
-                    Position = UDim2.fromOffset(34, 0),
+                    Size = UDim2.new(1, -(36 + Right), 0, 14),
+                    Position = if Compact then UDim2.new(0, 36, 0.5, -7) else UDim2.new(0, 36, 0.5, -13),
                     Font = fonts.mid,
-                    TextSize = 11,
+                    TextSize = 12,
+                    TextColor3 = theme.text,
+                    TextTruncate = Enum.TextTruncate.AtEnd,
+                    Text = "",
+                    ZIndex = 101,
+                    Parent = State.Overlay,
+                })
+                State.Reason = Library.text({
+                    Size = UDim2.new(1, -(36 + Right), 0, 12),
+                    Position = UDim2.new(0, 36, 0.5, 2),
+                    Font = fonts.body,
+                    TextSize = 10,
                     TextColor3 = theme.dim,
                     TextTruncate = Enum.TextTruncate.AtEnd,
                     Text = "",
+                    Visible = not Compact,
+                    ZIndex = 101,
                     Parent = State.Overlay,
                 })
+                local Pill = new("Frame", {
+                    Size = UDim2.fromOffset(54, 18),
+                    Position = UDim2.new(1, -62, 0.5, -9),
+                    BackgroundColor3 = theme.card,
+                    Visible = not Compact,
+                    ZIndex = 101,
+                    Parent = State.Overlay,
+                }, {
+                    Library.corner(9),
+                    new("UIStroke", {
+                        Color = theme.glow,
+                        Thickness = 1,
+                        Transparency = 0.55,
+                        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+                    }),
+                })
+                Library.text({
+                    Size = UDim2.fromScale(1, 1),
+                    Text = "LOCKED",
+                    Font = fonts.mono,
+                    TextSize = 9,
+                    TextColor3 = theme.glow,
+                    TextXAlignment = Enum.TextXAlignment.Center,
+                    ZIndex = 102,
+                    Parent = Pill,
+                })
+                State.Overlay.MouseEnter:Connect(function()
+                    Library.tween(State.Stroke, 0.15, { Transparency = 0.5 })
+                end)
+                State.Overlay.MouseLeave:Connect(function()
+                    Library.tween(State.Stroke, 0.15, { Transparency = 0.85 })
+                end)
                 State.Overlay.Activated:Connect(function()
                     LockNotice(State.Target)
                 end)
             end
             if State.Overlay then
+                local WasVisible = State.Overlay.Visible and State.Shown
                 State.Overlay.Visible = Locked ~= nil
-                State.Overlay.BackgroundColor3 = theme.card
-                State.Label.TextColor3 = theme.dim
-                State.Label.Text = if State.Title
-                    then State.Title .. " · Locked"
-                    else "Locked · " .. (Locked and Locked.Message or "")
-                Library.paintIcon(State.Icon, theme.dim)
+                State.Shown = Locked ~= nil
+                State.Label.Text = State.Title or "Locked feature"
+                State.Reason.Text = if Locked then Locked.Message else ""
+                Library.paintIcon(State.Icon, theme.glow)
+                if Locked and not WasVisible then
+                    -- Fade the glass in instead of snapping.
+                    State.Overlay.BackgroundTransparency = 1
+                    State.Stroke.Transparency = 1
+                    Library.tween(State.Overlay, 0.2, { BackgroundTransparency = 0 })
+                    Library.tween(State.Stroke, 0.2, { Transparency = 0.85 })
+                end
             end
             if Locked and State.Row and State.Row.extra then
                 State.Row.extraOpen = false
@@ -1207,6 +1589,66 @@ return (function()
 
     Library.themedBy(RefreshLocks)
 
+    -- Groupboxes fill two columns on their own: left, right, left, right...
+    -- A groupbox alone on its row, or a small window, keeps the full width.
+    local Columns = {}
+
+    local function Arrange(Group)
+        local Space = Group.Scroll.AbsoluteSize.X - 28
+        local Split = #Group > 1 and Space >= 520
+        Group.Left.Size = UDim2.new(if Split then 0.5 else 1, if Split then -4 else 0, 0, 0)
+        for Index, Card in ipairs(Group) do
+            Card.inst.Parent = if Split and Index % 2 == 0 then Group.Right else Group.Left
+            local Width = if Split then Space / 2 - 4 else nil
+            if Card.width ~= Width then
+                Card.width = Width
+                for _, Fit in ipairs(Card.fits) do
+                    Fit(Width)
+                end
+            end
+        end
+    end
+
+    -- Full-width items call this, so the next groupbox starts on the left below them.
+    local function EndColumns(Scroll)
+        if Columns[Scroll] then
+            Columns[Scroll] = {}
+        end
+    end
+
+    local function AddToColumns(Page, Card)
+        local Group = Columns[Page.scroll]
+        if not Group then
+            return -- The script gave the page its own container.
+        end
+        if not Group.Left then
+            Group.Scroll = Page.scroll
+            local Body = new("Frame", {
+                Name = "Columns",
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                LayoutOrder = Page.n,
+                Parent = Page.scroll,
+            })
+            for _, Side in ipairs({ "Left", "Right" }) do
+                Group[Side] = new("Frame", {
+                    Name = Side,
+                    Size = UDim2.new(0.5, -4, 0, 0),
+                    Position = if Side == "Right" then UDim2.new(0.5, 4, 0, 0) else UDim2.new(),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    Parent = Body,
+                }, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+            end
+            Page.scroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+                Arrange(Group)
+            end)
+        end
+        Group[#Group + 1] = Card
+        Arrange(Group)
+    end
+
     function Library.page(v6, subtitle, s2)
         lorder += 1
         local t40 = new("TextButton", {
@@ -1260,9 +1702,19 @@ return (function()
             cards = {},
             rows = {},
         }, Page)
+        -- AutomaticCanvasSize ignores bottom padding, so a last spacer keeps
+        -- the final card clear of the window's bottom edge.
+        new("Frame", {
+            Name = "BottomSpacer",
+            Size = UDim2.new(1, 0, 0, 6),
+            BackgroundTransparency = 1,
+            LayoutOrder = 1e6,
+            Parent = obj4.scroll,
+        })
+        Columns[obj4.scroll] = {}
         pages[#pages + 1] = obj4
         t37[obj4] = { btn = t40, lbl = lbl, ico = ico }
-        AddLockTarget(obj4, t40, nil, v6)
+        AddLockTarget(obj4, t40, nil, v6).Compact = true
 
         t40.MouseEnter:Connect(function()
             if t38 == obj4 then
@@ -1391,7 +1843,7 @@ return (function()
             t41.btn.BackgroundTransparency = if flag3 then 0 else 1
             t41.lbl.TextColor3 = if flag3 then (theme.text or theme.dim) else theme.dim
             t41.lbl.Font = if flag3 then (fonts.mid or fonts.body) else fonts.body
-            Library.paintIcon(t41.ico, if flag3 then (theme.accent or theme.mute) else theme.mute)
+            Library.paintIcon(t41.ico, if flag3 then theme.glow else theme.mute)
 
             if not t41.glow then
                 t41.glow = new("Frame", {
@@ -1404,8 +1856,9 @@ return (function()
                 }, { Library.corner(1) })
             end
 
-            t41.glow.BackgroundColor3 = theme.accent
+            t41.glow.BackgroundColor3 = theme.glow
             Library.tween(t41.glow, 0.18, { BackgroundTransparency = if flag3 then 0 else 1 })
+
         end
 
         t22.Text = t40.name
@@ -1413,7 +1866,7 @@ return (function()
         Library.filter()
     end
 
-    function Page:Section(s2)
+    function Page:Section(s2, icon)
         self.n += 1
 
         local t40 = {
@@ -1438,7 +1891,7 @@ return (function()
             { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 0, Parent = v15 }
         )
 
-        local t43 = Library.icon(parent12, "star", theme.accent, (UDim2.new(0, 12, 0, 8)))
+        local t43 = Library.icon(parent12, icon or "star", theme.accent, (UDim2.new(0, 12, 0, 8)))
         t43.Size = UDim2.new(0, 14, 0, 14)
 
         Library.themedBy(function()
@@ -1455,9 +1908,10 @@ return (function()
             Parent = parent12,
         })
 
-        local card = { inst = v15, rows = {}, n = 0, title = s2:lower() }
+        local card = { inst = v15, rows = {}, fits = {}, n = 0, title = s2:lower() }
         self.cards[#self.cards + 1] = card
         self.card = card
+        AddToColumns(self, card)
         AddLockTarget(card, parent12, self, s2)
         return card
     end
@@ -1494,7 +1948,7 @@ return (function()
 
         local text2 = Library.text
         local n7 = if s2 then 8 else (n - 15) / 2
-        text2({
+        local Title = text2({
             Size = UDim2.new(1, -(n6 + 30), 0, 15),
             Position = UDim2.fromOffset(14, n7),
             Text = text,
@@ -1505,8 +1959,9 @@ return (function()
             Parent = t40,
         })
 
+        local Note
         if s2 then
-            Library.text({
+            Note = Library.text({
                 Size = UDim2.new(1, -(n6 + 30), 0, 14),
                 Position = UDim2.new(0, 14, 0, 25),
                 Text = s2,
@@ -1525,9 +1980,36 @@ return (function()
             BackgroundTransparency = 1,
             Parent = t40,
         })
+        -- In a narrow column wide controls sit under their label and long descriptions wrap.
+        local function Fit(Width)
+            local Under = Width ~= nil and Width - n6 < 160
+            local Side = if Under then 28 else n6 + 30
+            local High = if flag then 32 else 26
+            local Extra = 0
+            Title.Size = UDim2.new(1, -Side, 0, 15)
+            if Note then
+                if Width then
+                    local Bounds = Vector2.new(Width - Side - 2, 1000)
+                    local Text = game:GetService("TextService"):GetTextSize(s2, 11, fonts.body, Bounds)
+                    Extra = math.max(math.ceil(Text.Y) - 14, 0)
+                end
+                Note.TextWrapped = Width ~= nil
+                Note.Size = UDim2.new(1, -Side, 0, 14 + Extra)
+            end
+            t40.Size = UDim2.new(1, 0, 0, (if s2 then n2 else n) + Extra + (if Under then High + 8 else 0))
+            v6.AnchorPoint = Vector2.new(1, if Under then 1 else 0.5)
+            v6.Position = if Under then UDim2.new(1, -14, 1, -8) else UDim2.new(1, -12, 0.5, 0)
+            v6.Size = if Under then UDim2.new(1, -28, 0, High) else UDim2.fromOffset(n6, High)
+        end
+        if card.fits then
+            table.insert(card.fits, Fit)
+            if card.width then
+                Fit(card.width)
+            end
+        end
         local t41 = { inst = t40, q = (text .. " " .. (s2 or "")):lower(), card = card }
         card.rows[#card.rows + 1] = t41
-        local State = AddLockTarget(t40, t40, card)
+        local State = AddLockTarget(t40, t40, card, text)
         State.Row = t41
         return t40, v6, t41
     end
@@ -1590,7 +2072,7 @@ return (function()
         Parent = obj,
     }, {
         Library.corner(9),
-        Library.stroke(theme.line, 0.2),
+        Library.stroke(theme.line, 0),
         Library.pad(10),
         new("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }),
     })
@@ -1682,7 +2164,7 @@ return (function()
             Item.Frame.LayoutOrder = Order
             Item.Text.Text = Label
             Item.Text.TextColor3 = if Active then theme.text else theme.dim
-            Item.Dot.BackgroundColor3 = if Active then theme.accent else theme.mute
+            Item.Dot.BackgroundColor3 = if Active then theme.glow else theme.mute
             Item.Key.Text = DisplayKey(Key)
             Item.Key.TextColor3 = theme.text
         end
@@ -1805,31 +2287,39 @@ return (function()
         local Width = if showKeybind then 116 else 38
         local Row, Holder = self:_row(label, description, Width)
         Holder.ZIndex = 4
+        -- Checkbox: flat dark square when off, solid cyan with a check when on.
         local Switch = new("TextButton", {
-            Size = UDim2.fromOffset(36, 20),
-            Position = UDim2.new(1, -36, 0.5, -10),
+            Size = UDim2.fromOffset(16, 16),
+            Position = UDim2.new(1, -16, 0.5, -8),
             BackgroundColor3 = theme.fill,
             Text = "",
             AutoButtonColor = false,
             ZIndex = 5,
             Parent = Holder,
-        }, { Library.corner(10) })
-        local Knob = new("Frame", {
-            Size = UDim2.fromOffset(14, 14),
-            Position = UDim2.fromOffset(3, 3),
-            BackgroundColor3 = theme.dim,
+        }, { Library.corner(4) })
+        local SwitchStroke = Library.stroke(theme.line, 0)
+        SwitchStroke.Parent = Switch
+        -- Static soft glow that fades out with distance; shown only when checked.
+        local SwitchBloom = Library.glowBloom(Switch, 7, 6, true, 4)
+        local Knob = new("TextLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Text = "\u{2713}",
+            Font = fonts.title,
+            TextSize = 13,
+            TextColor3 = theme.ink,
+            TextTransparency = 1,
             ZIndex = 6,
             Parent = Switch,
-        }, { Library.corner(7) })
+        })
         local Control = { label = label, Flag = flag, Kind = "Toggle", Callback = callback, Row = Row }
         local function Render()
             local Enabled = Config[flag]
             Control.Value = Enabled
-            Library.tween(Switch, 0.15, { BackgroundColor3 = if Enabled then theme.accent else theme.fill })
-            Library.tween(Knob, 0.15, {
-                Position = UDim2.fromOffset(if Enabled then 19 else 3, 3),
-                BackgroundColor3 = if Enabled then theme.ink else theme.dim,
-            })
+            Switch.BackgroundColor3 = if Enabled then theme.glow else theme.fill
+            SwitchStroke.Color = if Enabled then theme.glow else theme.line
+            Knob.TextTransparency = if Enabled then 0 else 1
+            SwitchBloom.Active = Enabled
         end
         function Control:Set(Value, Silent)
             Config[flag] = Value == true
@@ -1939,15 +2429,15 @@ return (function()
         })
 
         local parent13 = new("Frame", {
-            Size = UDim2.new(1, -66, 0, 4),
-            Position = UDim2.new(0, 66, 0.5, -2),
+            Size = UDim2.new(1, -66, 0, 3),
+            Position = UDim2.new(0, 66, 0.5, -1),
             BackgroundColor3 = theme.fill,
             Parent = parent12,
         }, { Library.corner(2) })
 
         local t41 = new(
             "Frame",
-            { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = theme.accent, Parent = parent13 },
+            { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = theme.glow, Parent = parent13 },
             { Library.corner(2) }
         )
 
@@ -1955,15 +2445,17 @@ return (function()
             Size = UDim2.new(0, 12, 0, 12),
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.new(0, 0, 0.5, 0),
-            BackgroundColor3 = theme.accent,
+            BackgroundColor3 = theme.glow,
             Parent = parent13,
         }, { Library.corner(6) })
 
+        -- Flat look: solid cyan fill and knob on a thin dark track,
+        -- with a static soft glow that fades out around both.
+        Library.glowBloom(t41, 5, 5, true)
+        Library.glowBloom(t42, 7, 6, true)
         Library.themedBy(function()
-            local accent = theme.accent
-            local accent2 = theme.accent
-            t41.BackgroundColor3 = accent
-            t42.BackgroundColor3 = accent2
+            t41.BackgroundColor3 = theme.glow
+            t42.BackgroundColor3 = theme.glow
         end)
 
         local n6 = if step < 1 then if step < 0.1 then 2 else 1 else 0
@@ -2196,7 +2688,7 @@ return (function()
         }
 
         local v17 = Library.corner(6)
-        local t43 = table.pack(Library.stroke(theme.line, 0.4))
+        local t43 = table.pack(Library.stroke(theme.line, 0))
         local t44 = { v17, table.unpack(t43, 1, t43.n) }
 
         local parent13 = new("TextButton", t42, t44)
@@ -2272,7 +2764,7 @@ return (function()
         }
 
         local v19 = Library.corner(5)
-        local v20 = Library.stroke(theme.line, 0.4)
+        local v20 = Library.stroke(theme.line, 0)
         local t52 = { v19, v20, Library.pad(8, 8, 0, 0) }
 
         local obj4 = new("TextBox", t50, t52)
@@ -2340,7 +2832,7 @@ return (function()
         local function fn7()
             for _, t54 in ipairs(t53) do
                 local val = hasany(t54.value)
-                t54.box.BackgroundColor3 = if val then (theme.accent or theme.bg) else theme.bg
+                t54.box.BackgroundColor3 = if val then theme.glow else theme.bg
                 t54.lbl.TextColor3 = if val then (theme.text or theme.dim) else theme.dim
                 local text = ""
 
@@ -2563,9 +3055,16 @@ return (function()
             Parent = parent12,
         }
         local v14 = Library.corner(6)
-        local v15 = Library.stroke(theme.line, 0.4)
+        local v15 = Library.stroke(theme.line, 0)
         local t41 = table.pack(Library.pad(9, 9, 0, 0))
         local Textbox = new("TextBox", t40, { v14, v15, table.unpack(t41, 1, t41.n) })
+        -- Grey border at rest; cyan only while typing.
+        Textbox.Focused:Connect(function()
+            Library.tween(v15, 0.12, { Color = theme.glow })
+        end)
+        Textbox.FocusLost:Connect(function()
+            Library.tween(v15, 0.12, { Color = theme.line })
+        end)
         local LockState = BindLockTarget(Textbox, v13)
         LockState.Textbox = Textbox
         LockState.TextEditable = Textbox.TextEditable
@@ -2621,6 +3120,213 @@ return (function()
         return Textbox
     end
 
+    local function ToColor(Value)
+        if typeof(Value) == "Color3" then
+            return Value
+        end
+        local Hex = type(Value) == "string" and Value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        return if Hex then Color3.fromHex(Hex) else nil
+    end
+
+    function Page:ColorPicker(Options)
+        local Label = Options.Name or Options.Text or "Color"
+        local Flag, Callback = Options.Flag or Label, Options.Callback
+        local Row, Holder, Entry = self:_row(Label, Options.Description, 96)
+        Config[Flag] = ToColor(Config[Flag]) or ToColor(Options.Default) or Color3.new(1, 1, 1)
+
+        local Open = new("TextButton", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = theme.lift,
+            AutoButtonColor = false,
+            Text = "",
+            ZIndex = 3,
+            Parent = Holder,
+        }, { Library.corner(6), Library.stroke(theme.line, 0) })
+        local Swatch = new("Frame", {
+            Size = UDim2.fromOffset(14, 14),
+            Position = UDim2.new(0, 8, 0.5, -7),
+            ZIndex = 3,
+            Parent = Open,
+        }, { Library.corner(4), Library.stroke(theme.line, 0) })
+        local HexLabel = Library.text({
+            Size = UDim2.new(1, -30, 1, 0),
+            Position = UDim2.fromOffset(29, 0),
+            Font = fonts.mono,
+            TextSize = 11,
+            TextColor3 = theme.text,
+            ZIndex = 3,
+            Parent = Open,
+        })
+
+        local Panel = new("Frame", {
+            Size = UDim2.new(1, 0, 0, 146),
+            BackgroundTransparency = 1,
+            LayoutOrder = Entry.card.n + 1,
+            Visible = false,
+            Parent = Entry.card.inst,
+        }, { Library.pad(14, 14, 4, 8) })
+        Entry.extra = Panel
+
+        local function Area(Size, Position)
+            return new("TextButton", {
+                Size = Size,
+                Position = Position,
+                BackgroundColor3 = Color3.new(1, 1, 1),
+                AutoButtonColor = false,
+                Text = "",
+                Parent = Panel,
+            }, { Library.corner(5) })
+        end
+        local function Shade(Parent, Color, Rotation, From, To)
+            new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color, Parent = Parent }, {
+                Library.corner(5),
+                new("UIGradient", { Rotation = Rotation, Transparency = NumberSequence.new(From, To) }),
+            })
+        end
+        local Square = Area(UDim2.new(1, -26, 0, 100), UDim2.new())
+        Shade(Square, Color3.new(1, 1, 1), 0, 0, 1)
+        Shade(Square, Color3.new(0, 0, 0), 90, 1, 0)
+        local Bar = Area(UDim2.fromOffset(16, 100), UDim2.new(1, -16, 0, 0))
+        local Rainbow = {}
+        for Index = 0, 6 do
+            Rainbow[Index + 1] = ColorSequenceKeypoint.new(Index / 6, Color3.fromHSV(Index / 6, 1, 1))
+        end
+        new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Rainbow), Parent = Bar })
+        local Dot = new("Frame", {
+            Size = UDim2.fromOffset(10, 10),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            ZIndex = 2,
+            Parent = Square,
+        }, { Library.corner(5), new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }) })
+        local Mark = new("Frame", {
+            Size = UDim2.new(1, 4, 0, 4),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            ZIndex = 2,
+            Parent = Bar,
+        }, { Library.corner(2), new("UIStroke", { Color = theme.ink }) })
+        local HexBox = new("TextBox", {
+            Size = UDim2.new(1, 0, 0, 26),
+            Position = UDim2.fromOffset(0, 108),
+            BackgroundColor3 = theme.bg,
+            PlaceholderText = "#FFFFFF",
+            PlaceholderColor3 = theme.mute,
+            ClearTextOnFocus = false,
+            Font = fonts.mono,
+            TextSize = 11,
+            TextColor3 = theme.text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = Panel,
+        }, { Library.corner(5), Library.stroke(theme.line, 0), Library.pad(8, 8, 0, 0) })
+
+        local Hue, Sat, Val, Shown = 0, 0, 1, nil
+        local function Render()
+            local Color = Config[Flag]
+            if Color ~= Shown then
+                -- Greys have no hue and black has no saturation, so the markers stay where they are.
+                local H, S, V = Color:ToHSV()
+                Hue = if S > 0 and V > 0 then H else Hue
+                Sat = if V > 0 then S else Sat
+                Val, Shown = V, Color
+            end
+            Swatch.BackgroundColor3, Dot.BackgroundColor3 = Color, Color
+            Square.BackgroundColor3 = Color3.fromHSV(Hue, 1, 1)
+            Dot.Position = UDim2.fromScale(Sat, 1 - Val)
+            Mark.Position = UDim2.fromScale(0.5, Hue)
+            HexLabel.Text = "#" .. Color:ToHex():upper()
+            if not HexBox:IsFocused() then
+                HexBox.Text = HexLabel.Text
+            end
+        end
+
+        local Control = { Kind = "ColorPicker", Row = Row, Callback = Callback }
+        function Control:Get()
+            return Config[Flag]
+        end
+        function Control:Set(Value, Silent)
+            Config[Flag] = assert(ToColor(Value), "Use a Color3 or a hex color")
+            Render()
+            SaveCallback()
+            if Callback and not Silent then
+                task.spawn(Callback, Config[Flag])
+            end
+        end
+
+        local Drag, DragArea, Scroll
+        local function Move(Input)
+            if Library.isLocked(Row) then
+                return
+            end
+            local Place = Vector2.new(Input.Position.X, Input.Position.Y) - DragArea.AbsolutePosition
+            local X = math.clamp(Place.X / math.max(DragArea.AbsoluteSize.X, 1), 0, 1)
+            local Y = math.clamp(Place.Y / math.max(DragArea.AbsoluteSize.Y, 1), 0, 1)
+            if DragArea == Bar then
+                Hue = Y
+            else
+                Sat, Val = X, 1 - Y
+            end
+            local Color = Color3.fromHSV(Hue, Sat, Val)
+            Shown = Color
+            if Color == Config[Flag] then
+                Render()
+            else
+                Control:Set(Color)
+            end
+        end
+        local function Stop()
+            if Drag then
+                Drag = nil
+                if Scroll then
+                    Scroll.ScrollingEnabled = true
+                end
+            end
+        end
+        for _, Target in ipairs({ Square, Bar }) do
+            Target.InputBegan:Connect(function(Input)
+                local Type = Input.UserInputType
+                if Type ~= Enum.UserInputType.MouseButton1 and Type ~= Enum.UserInputType.Touch then
+                    return
+                end
+                Drag, DragArea = Input, Target
+                -- A finger on the picker must not scroll the page.
+                Scroll = Panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+                if Scroll then
+                    Scroll.ScrollingEnabled = false
+                end
+                Move(Input)
+            end)
+        end
+        TrackConnection(UserInputService.InputChanged:Connect(function(Input)
+            local Mouse = Drag and Drag.UserInputType == Enum.UserInputType.MouseButton1
+            if Drag and (Input == Drag or Mouse and Input.UserInputType == Enum.UserInputType.MouseMovement) then
+                Move(Input)
+            end
+        end))
+        TrackConnection(UserInputService.InputEnded:Connect(function(Input)
+            if Input == Drag or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                Stop()
+            end
+        end))
+        TrackConnection(UserInputService.WindowFocusReleased:Connect(Stop))
+        HexBox.FocusLost:Connect(function()
+            local Color = ToColor(HexBox.Text)
+            if Color and Color ~= Config[Flag] and not Library.isLocked(Row) then
+                Control:Set(Color)
+            else
+                Render()
+            end
+        end)
+        Open.Activated:Connect(function()
+            if not LockNotice(Row) then
+                Entry.extraOpen = not Entry.extraOpen
+                Panel.Visible = Entry.extraOpen
+            end
+        end)
+        Library.themedBy(Render)
+        Render()
+        return Register(Flag, Control, Options)
+    end
+
     function Page:Button(v6, v13, s2, fn5)
         local Options
         if type(v6) == "table" then
@@ -2636,7 +3342,7 @@ return (function()
         local text = s2 or "Run"
         local t40 = new("TextButton", {
             Size = UDim2.new(1, 0, 1, 0),
-            BackgroundColor3 = theme.accent,
+            BackgroundColor3 = theme.glow,
             AutoButtonColor = false,
             Text = text,
             Font = fonts.mid,
@@ -2645,17 +3351,16 @@ return (function()
             ZIndex = 3,
             Parent = parent12,
         }, { Library.corner(6) })
-
         Library.themedBy(function()
-            t40.BackgroundColor3 = theme.accent
+            t40.BackgroundColor3 = theme.glow
         end)
 
         t40.MouseEnter:Connect(function()
-            Library.tween(t40, 0.1, { BackgroundColor3 = theme.accentHover })
+            Library.tween(t40, 0.1, { BackgroundColor3 = theme.glowSoft })
         end)
 
         t40.MouseLeave:Connect(function()
-            Library.tween(t40, 0.1, { BackgroundColor3 = theme.accent })
+            Library.tween(t40, 0.1, { BackgroundColor3 = theme.glow })
         end)
 
         t40.MouseButton1Click:Connect(function()
@@ -2724,6 +3429,7 @@ return (function()
     function Page:Tiles(t40, Options)
         local card
         if Options and Options.Standalone then
+            EndColumns(self.scroll)
             self.n += 1
             card = {
                 inst = new("Frame", {
@@ -2765,9 +3471,9 @@ return (function()
         local t44 = {}
 
         for i, s2 in ipairs(t40) do
-            local t45 = { BackgroundColor3 = theme.bg, LayoutOrder = i, Parent = v13 }
+            local t45 = { BackgroundColor3 = theme.lift, LayoutOrder = i, Parent = v13 }
             local v14 = Library.corner(7)
-            local t46 = table.pack(Library.stroke(theme.line, 0.5))
+            local t46 = table.pack(Library.stroke(theme.line, 0))
             local parent12 = new("Frame", t45, { v14, table.unpack(t46, 1, t46.n) })
 
             Library.text({
@@ -2826,6 +3532,356 @@ return (function()
     end
 
     -- Configs are stored by explicit control flags, never by layout position.
+    -- HOME TAB
+    -- Builds a default Home page, the same way LoadSetting builds Settings:
+    --   local Home = Library.page("Home", "Session overview", "star")
+    --   local HomeView = Home:LoadHome({ Subtitle = "NEPTUNE HUB", Badge = "PREMIUM" })
+    --   HomeView:Set("Level", 12) -- only for names listed in Options.Extra
+    -- Options (all optional):
+    --   GameName  override the game title (default: the place's name)
+    --   Image     banner image (default: the place thumbnail)
+    --   Subtitle  small text under the game name
+    --   Badge     text in the pill under the player name (default: "MEMBER")
+    --   Discord   invite code for the Join button (default: the Neptune server)
+    --   ExtraTitle / Extra  a second tile section with your own stat names
+    function Page:LoadHome(Options)
+        if self.HomeView then
+            return self.HomeView
+        end
+        Options = Options or {}
+        local MarketplaceService = game:GetService("MarketplaceService")
+        local StartedAt = os.clock()
+
+        EndColumns(self.scroll)
+        local function Order()
+            self.n += 1
+            return self.n
+        end
+
+        -- 1. Game banner: big image tile with the game name over a dark fade.
+        local Banner = new("Frame", {
+            Name = "HomeBanner",
+            Size = UDim2.new(1, 0, 0, 132),
+            BackgroundColor3 = theme.bg,
+            ClipsDescendants = true,
+            LayoutOrder = Order(),
+            Parent = self.scroll,
+        }, { Library.corner(8), Library.stroke(theme.line, 0.25) })
+        local BannerImage = new("ImageLabel", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundTransparency = 1,
+            Image = Options.Image or "",
+            ScaleType = Enum.ScaleType.Crop,
+            ImageTransparency = 0.15,
+            Parent = Banner,
+        }, { Library.corner(8) })
+        if not Options.Image then
+            -- The place itself often has no picture, so the game's own thumbnail is looked up.
+            task.spawn(function()
+                pcall(function()
+                    local Url = "https://thumbnails.roblox.com/v1/games/multiget/thumbnails?countPerUniverse=1&defaults=true&size=768x432&format=Png&universeIds="
+                    local Data = game:GetService("HttpService"):JSONDecode(game:HttpGet(Url .. game.GameId))
+                    BannerImage.Image = "rbxassetid://" .. Data.data[1].thumbnails[1].targetId
+                end)
+            end)
+        end
+        new("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            ZIndex = 2,
+            Parent = Banner,
+        }, {
+            Library.corner(8),
+            new("UIGradient", {
+                Rotation = 90,
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 0.85),
+                    NumberSequenceKeypoint.new(0.55, 0.45),
+                    NumberSequenceKeypoint.new(1, 0.05),
+                }),
+            }),
+        })
+        local GameIcon = new("ImageLabel", {
+            Size = UDim2.fromOffset(34, 34),
+            Position = UDim2.fromOffset(12, 12),
+            BackgroundColor3 = theme.card,
+            Image = "rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150",
+            ZIndex = 3,
+            Parent = Banner,
+        }, { Library.corner(7), Library.stroke(theme.line, 0) })
+        local GameTitle = Library.text({
+            Size = UDim2.new(1, -24, 0, 26),
+            Position = UDim2.new(0, 14, 1, -48),
+            Text = Options.GameName or "Loading...",
+            Font = fonts.title,
+            TextSize = 22,
+            TextColor3 = theme.text,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 3,
+            Parent = Banner,
+        })
+        Library.text({
+            Size = UDim2.new(1, -24, 0, 12),
+            Position = UDim2.new(0, 15, 1, -22),
+            Text = string.upper(Options.Subtitle or Settings.title or "Neptune"),
+            Font = fonts.mono,
+            TextSize = 9,
+            TextColor3 = theme.glow,
+            ZIndex = 3,
+            Parent = Banner,
+        })
+        task.spawn(function()
+            -- Prefer the current API; the legacy call is only a fallback.
+            local Ok, Info = pcall(function()
+                return MarketplaceService:GetProductInfoAsync(game.PlaceId, Enum.InfoType.Asset)
+            end)
+            if not Ok then
+                Ok, Info = pcall(function()
+                    return MarketplaceService:GetProductInfo(game.PlaceId, Enum.InfoType.Asset)
+                end)
+            end
+            if Library.Unloaded then
+                return
+            end
+            if Ok and type(Info) == "table" then
+                if not Options.GameName and Info.Name then
+                    GameTitle.Text = Info.Name
+                end
+            elseif not Options.GameName then
+                GameTitle.Text = "Unknown game"
+            end
+        end)
+
+        -- 2. Player tile: avatar in a round bubble, names, badge and account info.
+        local Player = new("Frame", {
+            Name = "HomePlayer",
+            Size = UDim2.new(1, 0, 0, 76),
+            BackgroundColor3 = theme.card,
+            LayoutOrder = Order(),
+            Parent = self.scroll,
+        }, {
+            Library.corner(8),
+            Library.stroke(theme.line, 0),
+        })
+        local Avatar = new("ImageLabel", {
+            Size = UDim2.fromOffset(52, 52),
+            Position = UDim2.new(0, 14, 0.5, -26),
+            BackgroundColor3 = theme.bg,
+            Image = "rbxthumb://type=AvatarHeadShot&id=" .. LocalPlayer.UserId .. "&w=150&h=150",
+            ZIndex = 3,
+            Parent = Player,
+        }, {
+            new("UICorner", { CornerRadius = UDim.new(1, 0) }),
+            new("UIStroke", { Color = theme.glow, Thickness = 1, Transparency = 0.35 }),
+        })
+        Library.glowBloom(Avatar, 6, 5, true)
+        Library.text({
+            Size = UDim2.new(0.5, -80, 0, 18),
+            Position = UDim2.fromOffset(78, 12),
+            Text = LocalPlayer.DisplayName,
+            Font = fonts.title,
+            TextSize = 16,
+            TextColor3 = theme.text,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = Player,
+        })
+        Library.text({
+            Size = UDim2.new(0.5, -80, 0, 12),
+            Position = UDim2.fromOffset(78, 31),
+            Text = "@" .. LocalPlayer.Name,
+            Font = fonts.body,
+            TextSize = 11,
+            TextColor3 = theme.dim,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = Player,
+        })
+        local Badge = new("Frame", {
+            Size = UDim2.fromOffset(0, 16),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Position = UDim2.fromOffset(78, 48),
+            BackgroundColor3 = theme.lift,
+            Parent = Player,
+        }, {
+            Library.corner(8),
+            Library.pad(10, 10, 0, 0),
+            new("UIStroke", {
+                Color = theme.glow,
+                Thickness = 1,
+                Transparency = 0.5,
+                ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+            }),
+        })
+        Library.text({
+            Size = UDim2.new(0, 0, 1, 0),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Text = string.upper(Options.Badge or "Member"),
+            Font = fonts.mono,
+            TextSize = 9,
+            TextColor3 = theme.glow,
+            Parent = Badge,
+        })
+        local function InfoLine(Label, Value, Y, Color)
+            Library.text({
+                Size = UDim2.new(0.5, -16, 0, 10),
+                Position = UDim2.new(0.5, 0, 0, Y),
+                Text = string.upper(Label),
+                Font = fonts.mono,
+                TextSize = 8,
+                TextColor3 = theme.mute,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                Parent = Player,
+            })
+            return Library.text({
+                Size = UDim2.new(0.5, -16, 0, 15),
+                Position = UDim2.new(0.5, 0, 0, Y + 11),
+                Text = Value,
+                Font = fonts.mid,
+                TextSize = 13,
+                TextColor3 = Color or theme.text,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                Parent = Player,
+            })
+        end
+        InfoLine("Account age", tostring(LocalPlayer.AccountAge) .. " days", 10)
+        InfoLine("Status", "Active", 40, theme.glow)
+
+        -- Discord tile. The button copies the invite and opens it in the Discord app if it is running.
+        local Invite = Options.Discord or "neptune-hub"
+        local Discord = new("Frame", {
+            Name = "HomeDiscord",
+            Size = UDim2.new(1, 0, 0, 50),
+            BackgroundColor3 = theme.card,
+            LayoutOrder = Order(),
+            Parent = self.scroll,
+        }, { Library.corner(8), Library.stroke(theme.line, 0) })
+        new("ImageLabel", {
+            Size = UDim2.fromOffset(20, 20),
+            Position = UDim2.fromScale(0.5, 0.5),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundTransparency = 1,
+            Image = "rbxassetid://10367063073",
+            ScaleType = Enum.ScaleType.Fit,
+            Parent = new("Frame", {
+                Name = "Icon",
+                Size = UDim2.fromOffset(30, 30),
+                Position = UDim2.fromOffset(12, 10),
+                BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+                Parent = Discord,
+            }, { Library.corner(7) }),
+        })
+        for Index, Line in ipairs({ "Discord", "Updates and support" }) do
+            Library.text({
+                Size = UDim2.new(1, -170, 0, 15),
+                Position = UDim2.fromOffset(52, if Index == 1 then 10 else 26),
+                Text = Line,
+                Font = if Index == 1 then fonts.mid else fonts.body,
+                TextSize = if Index == 1 then 13 else 11,
+                TextColor3 = if Index == 1 then theme.text else theme.dim,
+                Parent = Discord,
+            })
+        end
+        local Join = new("TextButton", {
+            Name = "Join",
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -12, 0.5, 0),
+            Size = UDim2.fromOffset(90, if flag then 32 else 26),
+            BackgroundColor3 = Color3.fromRGB(88, 101, 242),
+            Text = "Join",
+            Font = fonts.mid,
+            TextSize = 12,
+            TextColor3 = Color3.new(1, 1, 1),
+            Parent = Discord,
+        }, { Library.corner(6) })
+        Join.Activated:Connect(function()
+            local Link = "https://discord.gg/" .. Invite
+            local Copied = pcall(function()
+                (setclipboard or toclipboard)(Link)
+            end)
+            Library.notify("Discord", if Copied then "Invite copied. Check your Discord app" else Link)
+            local HttpService = game:GetService("HttpService")
+            local Request = request or http_request or (syn and syn.request)
+            for Port = 6463, 6472 do -- The Discord app listens on one of these.
+                local Ok, Response = pcall(Request, {
+                    Url = "http://127.0.0.1:" .. Port .. "/rpc?v=1",
+                    Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json", Origin = "https://discord.com" },
+                    Body = HttpService:JSONEncode({
+                        cmd = "INVITE_BROWSER",
+                        nonce = HttpService:GenerateGUID(false),
+                        args = { code = Invite },
+                    }),
+                })
+                if Ok and type(Response) == "table" and (Response.StatusCode or 0) > 0 then
+                    break -- It answers once the invite popup is accepted or closed.
+                end
+            end
+        end)
+
+        -- 3. Session tiles with live values.
+        self.card = nil
+        self:Section("Session")
+        local Stats = self:Tiles({ "Ping", "FPS", "Players", "Uptime", "Server age", "Executor" })
+
+        local Executor = "Unknown"
+        pcall(function()
+            if identifyexecutor then
+                Executor = tostring((identifyexecutor()))
+            elseif getexecutorname then
+                Executor = tostring((getexecutorname()))
+            end
+        end)
+        Stats.Executor.Text = Executor
+
+        local function Clock(Seconds)
+            Seconds = math.floor(Seconds)
+            local H, M, S = Seconds // 3600, (Seconds % 3600) // 60, Seconds % 60
+            if H > 0 then
+                return string.format("%dh %02dm %02ds", H, M, S)
+            end
+            return string.format("%dm %02ds", M, S)
+        end
+
+        local Frames, Elapsed = 0, 0
+        TrackConnection(RunService.Heartbeat:Connect(function(Delta)
+            Frames += 1
+            Elapsed += Delta
+            if Elapsed < 0.5 then
+                return
+            end
+            local Fps = math.floor(Frames / Elapsed + 0.5)
+            Frames, Elapsed = 0, 0
+            local PingMs = 0
+            pcall(function()
+                PingMs = math.floor(LocalPlayer:GetNetworkPing() * 1000 + 0.5)
+            end)
+            Stats.Ping.Text = PingMs .. " ms"
+            Stats.FPS.Text = tostring(Fps)
+            Stats.Players.Text = #Players:GetPlayers() .. " / " .. Players.MaxPlayers
+            Stats.Uptime.Text = Clock(os.clock() - StartedAt)
+            Stats["Server age"].Text = Clock(workspace.DistributedGameTime)
+        end))
+
+        -- 4. Optional extra section for game-specific values.
+        local Extra = {}
+        if Options.Extra and #Options.Extra > 0 then
+            self.card = nil
+            self:Section(Options.ExtraTitle or "Character")
+            Extra = self:Tiles(Options.Extra)
+        end
+        self.card = nil
+
+        local View = { Stats = Stats, Extra = Extra, Banner = Banner, Player = Player }
+        function View:Set(Name, Value)
+            local Label = Extra[Name] or Stats[Name]
+            if Label then
+                Label.Text = tostring(Value)
+            end
+        end
+        self.HomeView = View
+        return View
+    end
+
     function Page:LoadSetting(options)
         if self.SettingsManager then
             return self.SettingsManager
@@ -2895,8 +3951,11 @@ return (function()
         local function ConfigPath(name)
             return ConfigFolder .. "/" .. Name(name) .. ".json"
         end
-        local function Included(flag, control)
-            return control.Save ~= false and not Ignore[flag] and not flag:match("^__NeptuneSettings_")
+        -- "Save text boxes" also keeps text boxes the script itself leaves out (Save = false).
+        local SaveText = "__NeptuneSettings_SaveText"
+        local function Included(flag, control, text)
+            local Saved = control.Save ~= false or (text and control.Kind == "Input")
+            return Saved and not Ignore[flag] and not flag:match("^__NeptuneSettings_")
         end
         local function Read(path)
             assert(Manager.Available, "Config files are not supported by this executor")
@@ -2931,8 +3990,11 @@ return (function()
                 local Path = ConfigPath(name)
                 local Values, Keys, Unset = {}, {}, {}
                 for Flag, Control in pairs(Library.controls) do
-                    if Included(Flag, Control) then
+                    if Included(Flag, Control, Config[SaveText]) then
                         local Value = Control:Get()
+                        if Control.Kind == "ColorPicker" then
+                            Value = "#" .. Value:ToHex()
+                        end
                         if Value == nil then
                             table.insert(Unset, Flag)
                         else
@@ -2954,6 +4016,7 @@ return (function()
                     MenuKeybind = Settings.menuKeybind or false,
                     Accent = Settings.accent,
                     ShowKeybinds = KeybindList.Visible,
+                    SaveText = Config[SaveText],
                 })
                 EnsureFolders()
                 writefile(Path, Encoded)
@@ -2972,6 +4035,9 @@ return (function()
                 local MenuKey = KeyName(Data.MenuKeybind)
                 assert(type(Data.Accent) == "string" and accents[Data.Accent], "Invalid config accent")
                 assert(type(Data.ShowKeybinds) == "boolean", "Invalid keybind-list setting")
+                -- Configs from before this setting keep the current choice.
+                local Text = if Data.SaveText == nil then Config[SaveText] else Data.SaveText
+                assert(type(Text) == "boolean", "Invalid text box setting")
                 local Keys = {}
                 for Flag, Key in pairs(Data.Keybinds) do
                     assert(type(Flag) == "string", "Invalid keybind flag")
@@ -2993,7 +4059,7 @@ return (function()
                 end
                 for Flag, Value in pairs(Data.Values) do
                     local Control = Library.controls[Flag]
-                    if Control and Included(Flag, Control) then
+                    if Control and Included(Flag, Control, Text) then
                         if Control.Kind == "Toggle" then
                             assert(type(Value) == "boolean", "Invalid toggle value")
                         elseif Control.Kind == "Slider" then
@@ -3003,6 +4069,8 @@ return (function()
                             )
                         elseif Control.Kind == "Input" then
                             assert(type(Value) == "string", "Invalid input value")
+                        elseif Control.Kind == "ColorPicker" then
+                            Value = assert(ToColor(Value), "Invalid color value")
                         elseif Control.Multi then
                             assert(type(Value) == "table", "Invalid multi-dropdown value")
                             for Index, Entry in pairs(Value) do
@@ -3028,6 +4096,7 @@ return (function()
                         table.insert(Pending, { Control = Control, Value = Value })
                     end
                 end
+                Library.setToggle(SaveText, Text)
                 -- Restore every value before dispatching user callbacks.
                 for _, Entry in ipairs(Pending) do
                     Entry.Control:Set(Entry.Value, true)
@@ -3162,6 +4231,7 @@ return (function()
                 NameInput.Text = Value
             end,
         })
+        self:Toggle({ Name = "Save text boxes", Flag = SaveText, Save = false })
         local Status = self:Info("")
         local DisplayedConfig
         local function UpdateStatus()
