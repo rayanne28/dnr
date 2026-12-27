@@ -268,6 +268,51 @@ return (function()
         return new("TextLabel", t5)
     end
 
+    -- "pack:name" icons, such as "lucide:house", come from Molto (github.com/notpoiu/Molto).
+    -- Molto is fetched only when the first one is used; icons load one by one in the background.
+    local LoadIcon
+    do
+        local Queue, Molto = {}, nil
+        function LoadIcon(Holder, Pack, Name, Color)
+            local Image = new("ImageLabel", {
+                Size = UDim2.fromScale(1, 1),
+                BackgroundTransparency = 1,
+                ImageColor3 = Color,
+                Parent = Holder,
+            })
+            table.insert(Queue, { Holder = Holder, Image = Image, Pack = Pack, Name = Name })
+            if #Queue > 1 then
+                return
+            end
+            task.defer(function()
+                while Queue[1] and not Library.Unloaded do
+                    local Icon = Queue[1]
+                    local Ok, Error = pcall(function()
+                        if Molto == nil then
+                            Molto = false
+                            Molto = loadstring(game:HttpGet("https://molto.pages.dev/source.lua"))()
+                        end
+                        assert(Molto, "Molto did not load")
+                        local Asset = assert(Molto.GetAsset(Icon.Name, Icon.Pack), "unknown icon")
+                        SetIdentity()
+                        Icon.Image.ImageRectSize = Asset.ImageRectSize
+                        Icon.Image.ImageRectOffset = Asset.ImageRectOffset
+                        Icon.Image.Image = Asset.Url
+                        for _, Drawn in ipairs(Icon.Holder:GetChildren()) do
+                            if Drawn ~= Icon.Image then
+                                Drawn:Destroy()
+                            end
+                        end
+                    end)
+                    if not Ok then
+                        warn("[Neptune UI] Icon " .. Icon.Pack .. ":" .. Icon.Name .. ": " .. tostring(Error))
+                    end
+                    table.remove(Queue, 1)
+                end
+            end)
+        end
+    end
+
     function Library.icon(parent, s, v, v2)
         local pos = v2 or UDim2.new()
         local parent2 = new(
@@ -305,6 +350,12 @@ return (function()
             local t7 = { v3, table.unpack(t6, 1, t6.n) }
 
             new("Frame", t5, t7)
+        end
+
+        -- The plain icon at the end stays visible until the real one has loaded.
+        local Pack, Name = tostring(s):match("^(%w+):(.+)$")
+        if Pack then
+            LoadIcon(parent2, Pack, Name, v)
         end
 
         if s == "lock" then
@@ -371,6 +422,8 @@ return (function()
         for _, desc in ipairs(obj:GetDescendants()) do
             if desc:IsA("UIStroke") then
                 desc.Color = v
+            elseif desc:IsA("ImageLabel") then
+                desc.ImageColor3 = v
             elseif desc:IsA("Frame") then
                 if desc.BackgroundTransparency < 1 then
                     desc.BackgroundColor3 = v
@@ -564,6 +617,7 @@ return (function()
         Parent = HaloStroke,
     })
 
+    local NextGlow = 0
     TrackConnection(RunService.RenderStepped:Connect(function()
         Halo.Visible = parent.Visible and Library.glowEnabled
         v2.Enabled = true
@@ -583,6 +637,12 @@ return (function()
         local Pulse = (math.sin(now * 2.4) + 1) / 2
         HaloStroke.Thickness = 2 + Pulse * 1.5
         HaloStroke.Transparency = 0.6 + (1 - Pulse) * 0.25
+
+        -- The glow pulses slowly, so 30 updates a second look the same.
+        if now < NextGlow then
+            return
+        end
+        NextGlow = now + 1 / 30
 
         -- Pulse every full-glow fill between cyan and a bright cyan-white.
         local Fills = Library.glowFills
@@ -606,7 +666,13 @@ return (function()
             if not Target.Parent or not Container.Parent then
                 Container:Destroy()
                 table.remove(Blooms, i)
-            else
+                continue
+            end
+            if Entry.Page == nil then
+                Entry.Page = Target:FindFirstAncestorWhichIsA("ScrollingFrame") or false
+            end
+            -- Pages you cannot see cost nothing.
+            if not Entry.Page or Entry.Page.Visible then
                 local Shown = Entry.Active and Library.glowEnabled and Target.Visible
                 Container.Visible = Shown
                 if Shown then
@@ -1813,7 +1879,7 @@ return (function()
         Library.filter()
     end
 
-    function Page:Section(s2)
+    function Page:Section(s2, icon)
         self.n += 1
 
         local t40 = {
@@ -1838,7 +1904,7 @@ return (function()
             { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = 0, Parent = v15 }
         )
 
-        local t43 = Library.icon(parent12, "star", theme.accent, (UDim2.new(0, 12, 0, 8)))
+        local t43 = Library.icon(parent12, icon or "star", theme.accent, (UDim2.new(0, 12, 0, 8)))
         t43.Size = UDim2.new(0, 14, 0, 14)
 
         Library.themedBy(function()
@@ -3067,6 +3133,213 @@ return (function()
         return Textbox
     end
 
+    local function ToColor(Value)
+        if typeof(Value) == "Color3" then
+            return Value
+        end
+        local Hex = type(Value) == "string" and Value:match("^%s*#?(%x%x%x%x%x%x)%s*$")
+        return if Hex then Color3.fromHex(Hex) else nil
+    end
+
+    function Page:ColorPicker(Options)
+        local Label = Options.Name or Options.Text or "Color"
+        local Flag, Callback = Options.Flag or Label, Options.Callback
+        local Row, Holder, Entry = self:_row(Label, Options.Description, 96)
+        Config[Flag] = ToColor(Config[Flag]) or ToColor(Options.Default) or Color3.new(1, 1, 1)
+
+        local Open = new("TextButton", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = theme.lift,
+            AutoButtonColor = false,
+            Text = "",
+            ZIndex = 3,
+            Parent = Holder,
+        }, { Library.corner(6), Library.stroke(theme.line, 0) })
+        local Swatch = new("Frame", {
+            Size = UDim2.fromOffset(14, 14),
+            Position = UDim2.new(0, 8, 0.5, -7),
+            ZIndex = 3,
+            Parent = Open,
+        }, { Library.corner(4), Library.stroke(theme.line, 0) })
+        local HexLabel = Library.text({
+            Size = UDim2.new(1, -30, 1, 0),
+            Position = UDim2.fromOffset(29, 0),
+            Font = fonts.mono,
+            TextSize = 11,
+            TextColor3 = theme.text,
+            ZIndex = 3,
+            Parent = Open,
+        })
+
+        local Panel = new("Frame", {
+            Size = UDim2.new(1, 0, 0, 146),
+            BackgroundTransparency = 1,
+            LayoutOrder = Entry.card.n + 1,
+            Visible = false,
+            Parent = Entry.card.inst,
+        }, { Library.pad(14, 14, 4, 8) })
+        Entry.extra = Panel
+
+        local function Area(Size, Position)
+            return new("TextButton", {
+                Size = Size,
+                Position = Position,
+                BackgroundColor3 = Color3.new(1, 1, 1),
+                AutoButtonColor = false,
+                Text = "",
+                Parent = Panel,
+            }, { Library.corner(5) })
+        end
+        local function Shade(Parent, Color, Rotation, From, To)
+            new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color, Parent = Parent }, {
+                Library.corner(5),
+                new("UIGradient", { Rotation = Rotation, Transparency = NumberSequence.new(From, To) }),
+            })
+        end
+        local Square = Area(UDim2.new(1, -26, 0, 100), UDim2.new())
+        Shade(Square, Color3.new(1, 1, 1), 0, 0, 1)
+        Shade(Square, Color3.new(0, 0, 0), 90, 1, 0)
+        local Bar = Area(UDim2.fromOffset(16, 100), UDim2.new(1, -16, 0, 0))
+        local Rainbow = {}
+        for Index = 0, 6 do
+            Rainbow[Index + 1] = ColorSequenceKeypoint.new(Index / 6, Color3.fromHSV(Index / 6, 1, 1))
+        end
+        new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Rainbow), Parent = Bar })
+        local Dot = new("Frame", {
+            Size = UDim2.fromOffset(10, 10),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            ZIndex = 2,
+            Parent = Square,
+        }, { Library.corner(5), new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.5 }) })
+        local Mark = new("Frame", {
+            Size = UDim2.new(1, 4, 0, 4),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            BackgroundColor3 = Color3.new(1, 1, 1),
+            ZIndex = 2,
+            Parent = Bar,
+        }, { Library.corner(2), new("UIStroke", { Color = theme.ink }) })
+        local HexBox = new("TextBox", {
+            Size = UDim2.new(1, 0, 0, 26),
+            Position = UDim2.fromOffset(0, 108),
+            BackgroundColor3 = theme.bg,
+            PlaceholderText = "#FFFFFF",
+            PlaceholderColor3 = theme.mute,
+            ClearTextOnFocus = false,
+            Font = fonts.mono,
+            TextSize = 11,
+            TextColor3 = theme.text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Parent = Panel,
+        }, { Library.corner(5), Library.stroke(theme.line, 0), Library.pad(8, 8, 0, 0) })
+
+        local Hue, Sat, Val, Shown = 0, 0, 1, nil
+        local function Render()
+            local Color = Config[Flag]
+            if Color ~= Shown then
+                -- Greys have no hue and black has no saturation, so the markers stay where they are.
+                local H, S, V = Color:ToHSV()
+                Hue = if S > 0 and V > 0 then H else Hue
+                Sat = if V > 0 then S else Sat
+                Val, Shown = V, Color
+            end
+            Swatch.BackgroundColor3, Dot.BackgroundColor3 = Color, Color
+            Square.BackgroundColor3 = Color3.fromHSV(Hue, 1, 1)
+            Dot.Position = UDim2.fromScale(Sat, 1 - Val)
+            Mark.Position = UDim2.fromScale(0.5, Hue)
+            HexLabel.Text = "#" .. Color:ToHex():upper()
+            if not HexBox:IsFocused() then
+                HexBox.Text = HexLabel.Text
+            end
+        end
+
+        local Control = { Kind = "ColorPicker", Row = Row, Callback = Callback }
+        function Control:Get()
+            return Config[Flag]
+        end
+        function Control:Set(Value, Silent)
+            Config[Flag] = assert(ToColor(Value), "Use a Color3 or a hex color")
+            Render()
+            SaveCallback()
+            if Callback and not Silent then
+                task.spawn(Callback, Config[Flag])
+            end
+        end
+
+        local Drag, DragArea, Scroll
+        local function Move(Input)
+            if Library.isLocked(Row) then
+                return
+            end
+            local Place = Vector2.new(Input.Position.X, Input.Position.Y) - DragArea.AbsolutePosition
+            local X = math.clamp(Place.X / math.max(DragArea.AbsoluteSize.X, 1), 0, 1)
+            local Y = math.clamp(Place.Y / math.max(DragArea.AbsoluteSize.Y, 1), 0, 1)
+            if DragArea == Bar then
+                Hue = Y
+            else
+                Sat, Val = X, 1 - Y
+            end
+            local Color = Color3.fromHSV(Hue, Sat, Val)
+            Shown = Color
+            if Color == Config[Flag] then
+                Render()
+            else
+                Control:Set(Color)
+            end
+        end
+        local function Stop()
+            if Drag then
+                Drag = nil
+                if Scroll then
+                    Scroll.ScrollingEnabled = true
+                end
+            end
+        end
+        for _, Target in ipairs({ Square, Bar }) do
+            Target.InputBegan:Connect(function(Input)
+                local Type = Input.UserInputType
+                if Type ~= Enum.UserInputType.MouseButton1 and Type ~= Enum.UserInputType.Touch then
+                    return
+                end
+                Drag, DragArea = Input, Target
+                -- A finger on the picker must not scroll the page.
+                Scroll = Panel:FindFirstAncestorWhichIsA("ScrollingFrame")
+                if Scroll then
+                    Scroll.ScrollingEnabled = false
+                end
+                Move(Input)
+            end)
+        end
+        TrackConnection(UserInputService.InputChanged:Connect(function(Input)
+            local Mouse = Drag and Drag.UserInputType == Enum.UserInputType.MouseButton1
+            if Drag and (Input == Drag or Mouse and Input.UserInputType == Enum.UserInputType.MouseMovement) then
+                Move(Input)
+            end
+        end))
+        TrackConnection(UserInputService.InputEnded:Connect(function(Input)
+            if Input == Drag or Input.UserInputType == Enum.UserInputType.MouseButton1 then
+                Stop()
+            end
+        end))
+        TrackConnection(UserInputService.WindowFocusReleased:Connect(Stop))
+        HexBox.FocusLost:Connect(function()
+            local Color = ToColor(HexBox.Text)
+            if Color and Color ~= Config[Flag] and not Library.isLocked(Row) then
+                Control:Set(Color)
+            else
+                Render()
+            end
+        end)
+        Open.Activated:Connect(function()
+            if not LockNotice(Row) then
+                Entry.extraOpen = not Entry.extraOpen
+                Panel.Visible = Entry.extraOpen
+            end
+        end)
+        Library.themedBy(Render)
+        Render()
+        return Register(Flag, Control, Options)
+    end
+
     function Page:Button(v6, v13, s2, fn5)
         local Options
         if type(v6) == "table" then
@@ -3691,8 +3964,11 @@ return (function()
         local function ConfigPath(name)
             return ConfigFolder .. "/" .. Name(name) .. ".json"
         end
-        local function Included(flag, control)
-            return control.Save ~= false and not Ignore[flag] and not flag:match("^__NeptuneSettings_")
+        -- "Save text boxes" also keeps text boxes the script itself leaves out (Save = false).
+        local SaveText = "__NeptuneSettings_SaveText"
+        local function Included(flag, control, text)
+            local Saved = control.Save ~= false or (text and control.Kind == "Input")
+            return Saved and not Ignore[flag] and not flag:match("^__NeptuneSettings_")
         end
         local function Read(path)
             assert(Manager.Available, "Config files are not supported by this executor")
@@ -3727,8 +4003,11 @@ return (function()
                 local Path = ConfigPath(name)
                 local Values, Keys, Unset = {}, {}, {}
                 for Flag, Control in pairs(Library.controls) do
-                    if Included(Flag, Control) then
+                    if Included(Flag, Control, Config[SaveText]) then
                         local Value = Control:Get()
+                        if Control.Kind == "ColorPicker" then
+                            Value = "#" .. Value:ToHex()
+                        end
                         if Value == nil then
                             table.insert(Unset, Flag)
                         else
@@ -3750,6 +4029,7 @@ return (function()
                     MenuKeybind = Settings.menuKeybind or false,
                     Accent = Settings.accent,
                     ShowKeybinds = KeybindList.Visible,
+                    SaveText = Config[SaveText],
                 })
                 EnsureFolders()
                 writefile(Path, Encoded)
@@ -3768,6 +4048,9 @@ return (function()
                 local MenuKey = KeyName(Data.MenuKeybind)
                 assert(type(Data.Accent) == "string" and accents[Data.Accent], "Invalid config accent")
                 assert(type(Data.ShowKeybinds) == "boolean", "Invalid keybind-list setting")
+                -- Configs from before this setting keep the current choice.
+                local Text = if Data.SaveText == nil then Config[SaveText] else Data.SaveText
+                assert(type(Text) == "boolean", "Invalid text box setting")
                 local Keys = {}
                 for Flag, Key in pairs(Data.Keybinds) do
                     assert(type(Flag) == "string", "Invalid keybind flag")
@@ -3789,7 +4072,7 @@ return (function()
                 end
                 for Flag, Value in pairs(Data.Values) do
                     local Control = Library.controls[Flag]
-                    if Control and Included(Flag, Control) then
+                    if Control and Included(Flag, Control, Text) then
                         if Control.Kind == "Toggle" then
                             assert(type(Value) == "boolean", "Invalid toggle value")
                         elseif Control.Kind == "Slider" then
@@ -3799,6 +4082,8 @@ return (function()
                             )
                         elseif Control.Kind == "Input" then
                             assert(type(Value) == "string", "Invalid input value")
+                        elseif Control.Kind == "ColorPicker" then
+                            Value = assert(ToColor(Value), "Invalid color value")
                         elseif Control.Multi then
                             assert(type(Value) == "table", "Invalid multi-dropdown value")
                             for Index, Entry in pairs(Value) do
@@ -3824,6 +4109,7 @@ return (function()
                         table.insert(Pending, { Control = Control, Value = Value })
                     end
                 end
+                Library.setToggle(SaveText, Text)
                 -- Restore every value before dispatching user callbacks.
                 for _, Entry in ipairs(Pending) do
                     Entry.Control:Set(Entry.Value, true)
@@ -3958,6 +4244,7 @@ return (function()
                 NameInput.Text = Value
             end,
         })
+        self:Toggle({ Name = "Save text boxes", Flag = SaveText, Save = false })
         local Status = self:Info("")
         local DisplayedConfig
         local function UpdateStatus()
